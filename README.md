@@ -222,6 +222,19 @@ Commit `saturn_dev` afterwards.
    hidden toolbar. Menu icons come from Tabler (`saturn/tabler-icons/`,
    converted with `saturn/scripts/tabler_to_icon.py` into
    `saturn_tb_*.icon`).
+14. **0014 spaces editor, downloads, notifications, split view, command bar,
+   undo** – Create / Edit Space (`saturn_space_editor`, `saturn_space_tool`,
+   `space.html`): colour picker with duo presets, day/night, blur toggle,
+   Tabler icons and emoji (`saturn_emoji`, slim emoji fonts); spaces overview.
+   Downloads button and panel (`saturn_downloads`) and notifications with a
+   preview (`saturn_notifications`). Inline tab rename, Saturn menus for
+   toolbar buttons and the site menu, Offload tabs, Close Tabs Above / Below.
+   Saturn's own split view (`saturn_split`, `saturn_split_panes`): 2-4 tabs
+   in columns, rows or a grid, see-through resizable gaps, one merged sidebar
+   row. Command bar (`saturn_command_bar`, Ctrl+T / New tab / Ctrl+L): pins,
+   open tabs, history and search with inline fill-in. Ctrl+Z undoes the last
+   10 tab actions (`saturn_undo`). Settings page groundwork
+   (`saturn_settings_handler`, `settings/saturn_page`).
 
 ## Monthly update (release build)
 

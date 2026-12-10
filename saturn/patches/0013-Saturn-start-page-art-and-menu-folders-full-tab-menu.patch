@@ -1,7 +1,7 @@
-From 59a36a4250d4081e5ed2758228f4091732c0941d Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Saturn <saturn@localhost>
 Date: Wed, 11 Nov 2026 22:27:40 +0500
-Subject: [PATCH 13/13] Saturn: start page art and menu, folders, full tab
+Subject: [PATCH 13/14] Saturn: start page art and menu, folders, full tab
  menus, Saturn menu
 
 - Start page is the home of every window: it replaces the blank tab when
@@ -7462,6 +7462,3 @@ index b6d1f6f..364ec2a 100644
  )SATURN";
  
  inline constexpr char kSearchSvg[] =
--- 
-2.56.0.windows.4
-

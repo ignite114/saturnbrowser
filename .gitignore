@@ -5,3 +5,5 @@
 *.log
 *.stdout
 __pycache__/
+# Downloaded emoji fonts (scripts/strip_emoji_fonts.py ships the slim copies)
+saturn/emoji/fonts-src/*.ttf

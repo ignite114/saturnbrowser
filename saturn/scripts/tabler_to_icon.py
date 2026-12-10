@@ -33,6 +33,9 @@ def path_cmds(d):
     out = []
     i = 0
     cmd = None
+    # The current point and the subpath's start, for relative "s" (Chromium
+    # has no R_CUBIC_TO_SHORTHAND: it is written out absolute).
+    cx = cy = sx = sy = 0.0
     while i < len(toks):
         if re.match(r'[A-Za-z]', toks[i]):
             cmd = toks[i]
@@ -42,18 +45,31 @@ def path_cmds(d):
             raise ValueError('unsupported command ' + cmd)
         if c == 'Z':
             out.append('CLOSE,')
+            cx, cy = sx, sy
             continue
         n = ARGS[c]
         vals = [float(v) for v in toks[i:i + n]]
         i += n
+        rel = cmd.islower()
         name = NAMES[c]
-        if cmd.islower():
+        if c == 'S' and rel:
+            vals = [cx + vals[0], cy + vals[1], cx + vals[2], cy + vals[3]]
+            rel = False
+        elif rel:
             name = 'R_' + name
         out.append(name + ', ' + ', '.join(fmt(v) for v in vals) + ',')
+        # Where the command ends.
+        if c == 'H':
+            cx = cx + vals[0] if rel else vals[0]
+        elif c == 'V':
+            cy = cy + vals[0] if rel else vals[0]
+        else:
+            ex, ey = vals[-2], vals[-1]
+            cx, cy = (cx + ex, cy + ey) if rel else (ex, ey)
         if c == 'M':
+            sx, sy = cx, cy
             cmd = 'l' if cmd.islower() else 'L'
     return out
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -94,7 +110,8 @@ def main():
         if not first:
             lines.append('NEW_PATH,')
         first = False
-        filled = el.get('fill') == 'currentColor'
+        # Tabler's filled icons set the fill on the <svg> itself.
+        filled = el.get('fill', root.get('fill')) == 'currentColor'
         if not filled:
             lines.append('STROKE, %s,' % fmt(a.stroke))
         lines += body

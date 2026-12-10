@@ -1,13 +1,16 @@
-"""Packs the Saturn start page (saturn://start) into a C++ header.
+"""Packs Saturn's WebUI pages (chrome://start/) into a C++ header.
 
-The page's files live in
+The pages' files live in
   chrome/browser/ui/webui/saturn_start/resources/
 and are served by saturn_start_ui.cc from saturn_start_page.h, which this
-script writes. Run it after editing the page:
+script writes. Run it after editing a page:
 
   python saturn/scripts/gen_start_page.py <chromium src dir>
 
-start.js is a copy of start_tail.js.
+Pages: the start page (start.html; start.js is a copy of start_tail.js) and
+Create / Edit Space (space.html; space.js is space_data.js, written by
+gen_space_icons.py, followed by space_main.js) and Edit Spaces (spaces.html,
+which also gets space.html's form; spaces.js is a copy of spaces_main.js).
 """
 import os
 import sys
@@ -24,13 +27,43 @@ def read(name):
         return f.read()
 
 
-js = read('start_tail.js')
-with open(os.path.join(res, 'start.js'), 'w', encoding='utf-8',
-          newline='\n') as f:
-    f.write(js)
+def write(name, text):
+    with open(os.path.join(res, name), 'w', encoding='utf-8',
+              newline='\n') as f:
+        f.write(text)
 
-files = [('kHtml', read('start.html')), ('kCss', read('start.css')),
-         ('kJs', js), ('kSearchSvg', read('search.svg'))]
+
+start_js = read('start_tail.js')
+write('start.js', start_js)
+space_js = read('space_data.js') + '\n' + read('space_main.js')
+write('space.js', space_js)
+# Edit Spaces hosts the same form: space.html's #root goes in its marker.
+space_html = read('space.html')
+form = space_html[space_html.index('<div id="root">'):
+                  space_html.index('<script src="space.js">')].rstrip()
+spaces_html = read('spaces.html')
+MARK = "<!-- SPACE_FORM: space.html's #root, added by gen_start_page.py -->"
+assert MARK in spaces_html
+spaces_html = spaces_html.replace(MARK, form)
+spaces_js = read('spaces_main.js')
+write('spaces.js', spaces_js)
+
+# Served path -> text.
+files = [
+    ('start.html', read('start.html')),
+    ('start.css', read('start.css')),
+    ('start.js', start_js),
+    ('search.svg', read('search.svg')),
+    ('space.html', read('space.html')),
+    ('space.css', read('space.css')),
+    ('space.js', space_js),
+    ('spaces.html', spaces_html),
+    ('spaces.css', read('spaces.css')),
+    ('spaces.js', spaces_js),
+]
+for name in sorted(os.listdir(res)):
+    if name.endswith('.svg') and name != 'search.svg':
+        files.append((name, read(name)))
 
 DELIM = 'SATURN'
 out = ['// Copyright 2026 The Saturn Authors',
@@ -40,19 +73,40 @@ out = ['// Copyright 2026 The Saturn Authors',
        '// edit by hand.', '',
        '#ifndef CHROME_BROWSER_UI_WEBUI_SATURN_START_SATURN_START_PAGE_H_',
        '#define CHROME_BROWSER_UI_WEBUI_SATURN_START_SATURN_START_PAGE_H_', '',
+       '#include <string_view>', '',
        'namespace saturn_start {', '']
-for name, text in files:
+names = []
+for i, (path, text) in enumerate(files):
     assert ')' + DELIM + '"' not in text
-    chunks = [text[i:i + 8000] for i in range(0, len(text), 8000)] or ['']
-    out.append('inline constexpr char %s[] =' % name)
+    raw = text.encode('utf-8')
+    # MSVC-compatible: string literal pieces under 16 KB (in bytes).
+    chunks, cur = [], ''
+    for ch in text:
+        if len((cur + ch).encode('utf-8')) > 8000:
+            chunks.append(cur)
+            cur = ''
+        cur += ch
+    chunks.append(cur)
+    var = 'kFile%d' % i
+    names.append((path, var))
+    out.append('// %s (%d bytes)' % (path, len(raw)))
+    out.append('inline constexpr char %s[] =' % var)
     for c in chunks:
         out.append('    R"%s(%s)%s"' % (DELIM, c, DELIM))
     out[-1] += ';'
     out.append('')
-out += ['}  // namespace saturn_start', '',
+out.append('struct File {')
+out.append('  std::string_view path;')
+out.append('  std::string_view data;')
+out.append('};')
+out.append('inline constexpr File kFiles[] = {')
+for path, var in names:
+    out.append('    {"%s", {%s, sizeof(%s) - 1}},' % (path, var, var))
+out.append('};')
+out += ['', '}  // namespace saturn_start', '',
         '#endif  // CHROME_BROWSER_UI_WEBUI_SATURN_START_SATURN_START_PAGE_H_',
         '']
 with open(os.path.join(d, 'saturn_start_page.h'), 'w', encoding='utf-8',
           newline='\n') as f:
     f.write('\n'.join(out))
-print('wrote saturn_start_page.h')
+print('wrote saturn_start_page.h (%d files)' % len(files))
