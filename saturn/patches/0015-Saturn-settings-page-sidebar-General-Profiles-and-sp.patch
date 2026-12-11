@@ -1,0 +1,2705 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Saturn <saturn@localhost>
+Date: Fri, 11 Dec 2026 12:11:42 +0500
+Subject: [PATCH 15/15] Saturn: settings page (sidebar, General, Profiles and
+ spaces), New tab choice
+
+- Settings sidebar from Figma: search box, Saturn group (General,
+  Appearance, Performance, System, Profiles and spaces), one shared
+  Profile settings group, Extensions and Flags links; Tabler icons.
+- General page: default browser banner, local data counts, import,
+  New tab (prompt / start page / blank page), page scale, auto PiP,
+  spell check, fill suggestions, GitHub update check, background mode.
+- Profiles and spaces page with Edit spaces.
+- Saturn palette (solid colours), Inter, 44x26 toggles.
+- URL pill shows only saturn://<page>.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../api/settings_private/prefs_util.cc        |   1 +
+ chrome/browser/prefs/browser_prefs.cc         |   4 +
+ chrome/browser/resources/settings/BUILD.gn    |   6 +
+ chrome/browser/resources/settings/route.ts    |  11 +-
+ chrome/browser/resources/settings/router.ts   |   3 +-
+ .../saturn_page/saturn_general_page.css       | 224 +++++++++++++
+ .../saturn_page/saturn_general_page.html.ts   | 171 ++++++++++
+ .../saturn_page/saturn_general_page.ts        | 309 ++++++++++++++++++
+ .../settings/saturn_page/saturn_icons.html.ts |  43 +++
+ .../settings/saturn_page/saturn_page.html.ts  |   2 +-
+ .../saturn_page/saturn_profiles_page.html.ts  |  52 +++
+ .../saturn_page/saturn_profiles_page.ts       | 107 ++++++
+ .../settings/settings_main/settings_main.html |  17 +-
+ .../settings/settings_main/settings_main.ts   |   2 +
+ .../settings/settings_menu/settings_menu.css  | 141 ++++++--
+ .../settings/settings_menu/settings_menu.html | 203 ++++++------
+ .../settings/settings_menu/settings_menu.ts   |  73 ++++-
+ .../settings_page/settings_section.css        |  12 +-
+ .../settings/settings_ui/settings_ui.css      |  23 +-
+ .../settings/settings_ui/settings_ui.ts       |  10 +-
+ .../resources/settings/settings_vars.css      | 117 +++++--
+ chrome/browser/ui/tabs/saturn_store.cc        |   7 +-
+ .../ui/views/toolbar/saturn_url_pill.cc       |  26 +-
+ .../ui/webui/saturn_start/resources/blank.css |  12 +
+ .../webui/saturn_start/resources/blank.html   |   9 +
+ .../ui/webui/saturn_start/saturn_start_page.h | 107 +++---
+ .../webui/settings/saturn_settings_handler.cc | 177 ++++++++++
+ .../webui/settings/saturn_settings_handler.h  |  23 +-
+ .../cr_elements/cr_toggle/cr_toggle.css       |  24 +-
+ 29 files changed, 1680 insertions(+), 236 deletions(-)
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_general_page.css
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_general_page.html.ts
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_general_page.ts
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_profiles_page.html.ts
+ create mode 100644 chrome/browser/resources/settings/saturn_page/saturn_profiles_page.ts
+ create mode 100644 chrome/browser/ui/webui/saturn_start/resources/blank.css
+ create mode 100644 chrome/browser/ui/webui/saturn_start/resources/blank.html
+
+diff --git a/chrome/browser/extensions/api/settings_private/prefs_util.cc b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+index 3fb32cb..d127eff 100644
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -305,6 +305,7 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
+   // Saturn: chrome://settings/saturn.
+   (*s_allowlist)["saturn.space_switcher"] = settings_api::PrefType::kString;
+   (*s_allowlist)["saturn.emoji_set"] = settings_api::PrefType::kString;
++  (*s_allowlist)["saturn.new_tab"] = settings_api::PrefType::kString;
+   (*s_allowlist)[contextual_search::kDriveConsentState] =
+       settings_api::PrefType::kNumber;
+   (*s_allowlist)[::prefs::kShowForwardButton] =
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 0476350..f86f3c7 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1979,6 +1979,10 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+       policy::policy_prefs::kLocalNetworkAccessPermissionsPolicyDefaultEnabled,
+       false);
+ 
++  // Saturn: what Ctrl+T and New tab open: "prompt" (the command bar),
++  // "start" (a start page) or "blank" (an empty see-through page).
++  registry->RegisterStringPref("saturn.new_tab", "prompt");
++
+   // This is intentionally last.
+   RegisterLocalStatePrefsForMigration(registry);
+ }
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index 5e66faf..0799bed 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -204,8 +204,13 @@ build_webui("build") {
+     "appearance_page/appearance_page_index.ts",
+     "appearance_page/home_url_input.html.ts",
+     "appearance_page/home_url_input.ts",
++    "saturn_page/saturn_general_page.html.ts",
++    "saturn_page/saturn_general_page.ts",
++    "saturn_page/saturn_icons.html.ts",
+     "saturn_page/saturn_page.html.ts",
+     "saturn_page/saturn_page.ts",
++    "saturn_page/saturn_profiles_page.html.ts",
++    "saturn_page/saturn_profiles_page.ts",
+     "autofill_page/account_card.html.ts",
+     "autofill_page/account_card.ts",
+     "autofill_page/autofill_ai_add_or_edit_dialog.html.ts",
+@@ -592,6 +597,7 @@ build_webui("build") {
+     "appearance_page/appearance_page.css",
+     "appearance_page/appearance_page_index.css",
+     "appearance_page/home_url_input.css",
++    "saturn_page/saturn_general_page.css",
+     "saturn_page/saturn_page.css",
+     "autofill_page/account_card.css",
+     "autofill_page/autofill_ai_add_or_edit_dialog.css",
+diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
+index 73f84ae..0b8a1db 100644
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -209,8 +209,12 @@ function createRoutes(): SettingsRoutes {
+     }
+   }
+ 
+-  // Saturn: the browser's own customization.
+-  r.SATURN = r.BASIC.createSection('/saturn', 'saturn', 'Saturn');
++  // Saturn: General (the landing page) and Profiles and spaces. Saturn's
++  // own appearance options (switcher, emoji) sit on the Appearance page.
++  r.SATURN_GENERAL =
++      r.BASIC.createSection('/general', 'saturnGeneral', 'General');
++  r.SATURN_PROFILES = r.BASIC.createSection(
++      '/profiles', 'saturnProfiles', 'Profiles and spaces');
+ 
+   if (visibility.appearance !== false) {
+     r.APPEARANCE = r.BASIC.createSection(
+@@ -344,7 +348,8 @@ export let routes: SettingsRoutes = Router.getInstance().getRoutes();
+ // Returns the "effective" route when at chrome://settings/.
+ export function getTopLevelRoute(): Route {
+   if (!loadTimeData.getBoolean('isGuest')) {
+-    return routes.PEOPLE;
++    // Saturn: settings open on General.
++    return routes.SATURN_GENERAL;
+   }
+ 
+   let guestTopLevelRoute = routes.SEARCH;
+diff --git a/chrome/browser/resources/settings/router.ts b/chrome/browser/resources/settings/router.ts
+index 973b443..bbb032e 100644
+--- a/chrome/browser/resources/settings/router.ts
++++ b/chrome/browser/resources/settings/router.ts
+@@ -15,7 +15,8 @@ import {loadTimeData} from './i18n_setup.js';
+  */
+ export interface SettingsRoutes {
+   ABOUT: Route;
+-  SATURN: Route;
++  SATURN_GENERAL: Route;
++  SATURN_PROFILES: Route;
+   ACCESSIBILITY: Route;
+   ADDRESSES: Route;
+   ADVANCED: Route;
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_general_page.css b/chrome/browser/resources/settings/saturn_page/saturn_general_page.css
+new file mode 100644
+index 0000000..9daf979
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_general_page.css
+@@ -0,0 +1,224 @@
++/* Copyright 2026 The Saturn Authors
++ * Use of this source code is governed by a BSD-style license that can be
++ * found in the LICENSE file. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #css_wrapper_metadata_end */
++
++/* Figma 4183:397: 636px column, rows 59px with 2px gaps, groups rounded 10px.
++ * Colours: settings_vars.css (solid, no opacity). */
++:host {
++  color: var(--saturn-settings-text);
++  display: block;
++  font-family: Inter, system-ui, sans-serif;
++  margin: 0 auto;
++  max-width: 636px;
++  padding-bottom: 24px;
++}
++
++:host([hidden-by-search]) {
++  display: none;
++}
++
++[hidden] {
++  display: none !important;
++}
++
++h1 {
++  font: 700 28px/34px Inter, system-ui, sans-serif;
++  letter-spacing: -0.2px;
++  margin: 0;
++  padding: 40px 0 20px;
++}
++
++h2 {
++  font: 600 14px/17px Inter, system-ui, sans-serif;
++  margin: 36px 0 14px;
++}
++
++#banner {
++  align-items: center;
++  background: var(--saturn-settings-banner);
++  border-radius: 10px;
++  box-sizing: border-box;
++  color: var(--saturn-settings-banner-text);
++  display: flex;
++  gap: 5px;
++  height: 53px;
++  padding: 0 8px 0 12px;
++}
++
++#banner > cr-icon {
++  --iron-icon-height: 20px;
++  --iron-icon-width: 20px;
++  margin-inline-end: 6px;
++}
++
++#banner .title {
++  flex: 1;
++  font: 600 14px Inter, system-ui, sans-serif;
++}
++
++.banner-button {
++  align-items: center;
++  background: var(--saturn-settings-banner-button);
++  border: none;
++  border-radius: 5px;
++  color: inherit;
++  cursor: pointer;
++  display: flex;
++  font: 500 14px Inter, system-ui, sans-serif;
++  gap: 4px;
++  height: 30px;
++  padding: 0 12px;
++}
++
++.banner-button cr-icon {
++  --iron-icon-height: 18px;
++  --iron-icon-width: 18px;
++  margin-inline-start: -4px;
++}
++
++.banner-button:hover {
++  background: var(--saturn-settings-banner-button-hover);
++}
++
++.banner-button.primary {
++  background: var(--saturn-settings-accent);
++  color: #FFF;
++}
++
++.banner-button.primary:hover {
++  background: var(--saturn-settings-accent-hover);
++}
++
++.group {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++}
++
++/* The first and last visible rows round the group's corners. */
++.group > .row {
++  border-radius: 0;
++}
++
++.group > h2 + .row,
++.group > .row:first-child {
++  border-start-end-radius: 10px;
++  border-start-start-radius: 10px;
++}
++
++.group > .row:last-child {
++  border-end-end-radius: 10px;
++  border-end-start-radius: 10px;
++}
++
++.row {
++  align-items: center;
++  background: var(--saturn-settings-card);
++  border: none;
++  box-sizing: border-box;
++  color: inherit;
++  display: flex;
++  font: inherit;
++  gap: 8px;
++  min-height: 59px;
++  padding: 10px 8px 10px 14px;
++  text-align: start;
++  width: 100%;
++}
++
++.row.link {
++  cursor: pointer;
++}
++
++.row.link:hover {
++  background: var(--saturn-settings-card-hover);
++}
++
++.text {
++  display: flex;
++  flex: 1;
++  flex-direction: column;
++  gap: 3px;
++  min-width: 0;
++}
++
++.title {
++  font: 600 14px/17px Inter, system-ui, sans-serif;
++}
++
++.sub {
++  color: var(--saturn-settings-text-secondary);
++  font: 400 12px/15px Inter, system-ui, sans-serif;
++}
++
++.button {
++  appearance: none;
++  background: var(--saturn-settings-button);
++  border: none;
++  border-radius: 5px;
++  color: var(--saturn-settings-text);
++  cursor: pointer;
++  flex: none;
++  font: 500 14px Inter, system-ui, sans-serif;
++  height: 30px;
++  padding: 0 12px;
++}
++
++.button:hover:not([disabled]) {
++  background: var(--saturn-settings-button-hover);
++}
++
++.button[disabled] {
++  color: var(--saturn-settings-text-secondary);
++  cursor: default;
++}
++
++.select-wrap {
++  display: flex;
++  flex: none;
++  position: relative;
++}
++
++.select {
++  padding-inline-end: 30px;
++}
++
++.select option {
++  background: var(--saturn-settings-card);
++  color: var(--saturn-settings-text);
++}
++
++.select-wrap cr-icon {
++  --iron-icon-height: 18px;
++  --iron-icon-width: 18px;
++  color: var(--saturn-settings-text);
++  pointer-events: none;
++  position: absolute;
++  right: 6px;
++  top: 6px;
++}
++
++.chevron {
++  color: var(--saturn-settings-text-secondary);
++  margin-inline-end: 6px;
++}
++
++cr-toggle {
++  flex: none;
++  margin-inline-end: 6px;
++}
++
++footer {
++  color: var(--saturn-settings-text-secondary);
++  font: 400 12px/18px Inter, system-ui, sans-serif;
++  margin-top: 22px;
++  text-align: center;
++}
++
++footer a {
++  color: var(--saturn-settings-link);
++}
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_general_page.html.ts b/chrome/browser/resources/settings/saturn_page/saturn_general_page.html.ts
+new file mode 100644
+index 0000000..91605fa
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_general_page.html.ts
+@@ -0,0 +1,171 @@
++// Copyright 2026 The Saturn Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {SettingsSaturnGeneralPageElement} from './saturn_general_page.js';
++import {DISCORD_URL, UNGOOGLED_URL} from './saturn_general_page.js';
++
++export function getHtml(this: SettingsSaturnGeneralPageElement) {
++  // clang-format off
++  return html`<!--_html_template_start_-->
++<h1 ?hidden="${this.isSearching_()}">General</h1>
++
++${this.showBanner_ && this.matches_('set saturn as default browser') ? html`
++  <div id="banner">
++    <cr-icon icon="saturn:saturn"></cr-icon>
++    <span class="title">Set Saturn as your default browser</span>
++    <button class="banner-button" @click="${this.onIgnoreClick_}">
++      <cr-icon icon="saturn:x"></cr-icon>Ignore
++    </button>
++    <button class="banner-button primary" @click="${this.onSetDefaultClick_}">
++      Set as default
++    </button>
++  </div>` : ''}
++
++<div class="group" ?hidden="${!this.matches_('local data import export data profiles spaces favourites pinned') &&
++    !this.matches_('sync with the server google drive') &&
++    !this.matches_('import from another browser bookmarks history passwords')}">
++  <h2>Data</h2>
++  <div class="row" ?hidden="${!this.matches_('local data import export data profiles spaces favourites pinned')}">
++    <div class="text">
++      <div class="title">Local data</div>
++      <div class="sub">${this.localDataText_()}</div>
++    </div>
++    <button class="button" disabled title="Coming soon">Import Data</button>
++    <button class="button" disabled title="Coming soon">Export Data</button>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('sync with the server google drive')}">
++    <div class="text">
++      <div class="title">Sync with the server</div>
++      <div class="sub">
++        Keep your data in sync through your own server or Google Drive
++      </div>
++    </div>
++    <button class="button" disabled title="Coming soon">Switch to sync</button>
++  </div>
++  <button class="row link" @click="${this.onImportClick_}"
++      ?hidden="${!this.matches_('import from another browser bookmarks history passwords')}">
++    <div class="text">
++      <div class="title">Import from another browser</div>
++      <div class="sub">
++        Bring your bookmarks, history and passwords to Saturn
++      </div>
++    </div>
++    <cr-icon class="chevron" icon="saturn:chevron-right"></cr-icon>
++  </button>
++</div>
++
++<div class="group">
++  <h2 ?hidden="${this.isSearching_()}">General preferences</h2>
++  <div class="row" ?hidden="${!this.matches_('new tab prompt window start page blank page ctrl+t')}">
++    <div class="text">
++      <div class="title">New tab</div>
++      <div class="sub">What Ctrl+T and the New tab button open</div>
++    </div>
++    <span class="select-wrap">
++    <select class="button select" aria-label="New tab"
++        @change="${this.onNewTabChange_}">
++      <option value="prompt" ?selected="${this.newTab_ === 'prompt'}">
++        Prompt window
++      </option>
++      <option value="start" ?selected="${this.newTab_ === 'start'}">
++        Start page
++      </option>
++      <option value="blank" ?selected="${this.newTab_ === 'blank'}">
++        Blank page
++      </option>
++    </select>
++    <cr-icon icon="saturn:selector"></cr-icon>
++    </span>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('default page scale zoom')}">
++    <div class="text">
++      <div class="title">Default page scale</div>
++      <div class="sub">Pages you have already zoomed keep their own scale</div>
++    </div>
++    <span class="select-wrap">
++    <select class="button select" aria-label="Default page scale"
++        @change="${this.onZoomChange_}">
++      ${this.zoomLevels_.map(zoom => html`
++        <option value="${zoom}" ?selected="${this.zoomSelected_(zoom)}">
++          ${this.zoomLabel_(zoom)}
++        </option>`)}
++    </select>
++    <cr-icon icon="saturn:selector"></cr-icon>
++    </span>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('auto picture-in-picture video')}">
++    <div class="text">
++      <div class="title">Auto picture-in-picture</div>
++      <div class="sub">
++        A playing video moves to a picture-in-picture window when you switch
++        tabs
++      </div>
++    </div>
++    <cr-toggle aria-label="Auto picture-in-picture" ?checked="${this.autoPip_}"
++        @change="${this.onAutoPipChange_}"></cr-toggle>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('spell check spelling')}">
++    <div class="text">
++      <div class="title">Spell check</div>
++      <div class="sub">Underline misspelled words as you type</div>
++    </div>
++    <cr-toggle aria-label="Spell check" data-pref="browser.enable_spellchecking"
++        ?checked="${this.spellcheck_}" @change="${this.onPrefChange_}">
++    </cr-toggle>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('fill suggestions autofill addresses')}">
++    <div class="text">
++      <div class="title">Fill suggestions</div>
++      <div class="sub">
++        Offer to fill in addresses and other details in forms on web pages
++      </div>
++    </div>
++    <cr-toggle aria-label="Fill suggestions" data-pref="autofill.profile_enabled"
++        ?checked="${this.fill_}" @change="${this.onPrefChange_}"></cr-toggle>
++  </div>
++</div>
++
++<div class="group">
++  <h2 ?hidden="${this.isSearching_()}">Saturn</h2>
++  <div class="row" ?hidden="${!this.matches_('version check for updates')}">
++    <div class="text">
++      <div class="title">${this.versionTitle_()}</div>
++      <div class="sub">${this.versionText_()}</div>
++    </div>
++    <button class="button" ?disabled="${this.checking_}"
++        @click="${this.onCheckUpdatesClick_}">
++      ${this.updateButtonText_()}
++    </button>
++  </div>
++  <div class="row" ?hidden="${!this.matches_('background run notifications')}">
++    <div class="text">
++      <div class="title">Background</div>
++      <div class="sub">
++        Keep Saturn running after you close its windows, so web notifications
++        still arrive
++      </div>
++    </div>
++    <cr-toggle aria-label="Background" data-pref="background_mode.enabled"
++        ?checked="${this.background_}" @change="${this.onPrefChange_}">
++    </cr-toggle>
++  </div>
++</div>
++
++<footer ?hidden="${this.isSearching_()}">
++  <div>
++    Saturn is an open-source web browser made possible by
++    <a href="${UNGOOGLED_URL}" target="_blank">ungoogled-chromium</a>
++  </div>
++  <div>
++    Report bugs or suggest features in our
++    ${DISCORD_URL ? html`<a href="${DISCORD_URL}" target="_blank">Discord</a>` :
++        html`Discord`}
++    server
++  </div>
++</footer>
++<!--_html_template_end_-->`;
++  // clang-format on
++}
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_general_page.ts b/chrome/browser/resources/settings/saturn_page/saturn_general_page.ts
+new file mode 100644
+index 0000000..b4da89b
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_general_page.ts
+@@ -0,0 +1,309 @@
++// Copyright 2026 The Saturn Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++/**
++ * @fileoverview 'settings-saturn-general-page': Saturn's General page
++ * (Figma 4183:397). Default browser banner, Data (local data, sync, import),
++ * General preferences and Saturn (version, background).
++ */
++
++import '//resources/cr_elements/cr_icon/cr_icon.js';
++import '//resources/cr_elements/icons.html.js';
++import '//resources/cr_elements/cr_toggle/cr_toggle.js';
++import './saturn_icons.html.js';
++
++import {addWebUiListener, sendWithPromise} from 'chrome://resources/js/cr.js';
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {DefaultBrowserInfo} from '../default_browser_page/default_browser_browser_proxy.js';
++import {DefaultBrowserBrowserProxyImpl} from '../default_browser_page/default_browser_browser_proxy.js';
++import {loadTimeData} from '../i18n_setup.js';
++import {routes} from '../route.js';
++import {Router} from '../router.js';
++import type {SearchResult} from '../search_settings.js';
++import type {SettingsPlugin} from '../settings_main/settings_plugin.js';
++import {ContentSetting, ContentSettingsTypes} from '../site_settings/constants.js';
++import {SiteSettingsBrowserProxyImpl} from '../site_settings/site_settings_browser_proxy.js';
++
++import {getCss} from './saturn_general_page.css.js';
++import {getHtml} from './saturn_general_page.html.js';
++
++// Empty until there is a Saturn Discord server.
++export const DISCORD_URL = '';
++export const UNGOOGLED_URL =
++    'https://github.com/ungoogled-software/ungoogled-chromium';
++
++const NEW_TAB_PREF = 'saturn.new_tab';
++const BACKGROUND_PREF = 'background_mode.enabled';
++const SPELLCHECK_PREF = 'browser.enable_spellchecking';
++const FILL_PREF = 'autofill.profile_enabled';
++const BANNER_IGNORED = 'saturnDefaultBrowserIgnored';
++
++export type NewTabChoice = 'prompt'|'start'|'blank';
++
++export interface LocalData {
++  profiles: number;
++  spaces: number;
++  favorites: number;
++  pinned: number;
++  version: string;
++}
++
++export interface UpdateResult {
++  version: string;
++  latest?: string;
++  url?: string;
++  upToDate?: boolean;
++  error?: string;
++}
++
++export class SettingsSaturnGeneralPageElement extends CrLitElement implements
++    SettingsPlugin {
++  static get is() {
++    return 'settings-saturn-general-page';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      showBanner_: {type: Boolean},
++      data_: {type: Object},
++      newTab_: {type: String},
++      zoom_: {type: Number},
++      autoPip_: {type: Boolean},
++      spellcheck_: {type: Boolean},
++      fill_: {type: Boolean},
++      background_: {type: Boolean},
++      update_: {type: Object},
++      checking_: {type: Boolean},
++      query_: {type: String},
++    };
++  }
++
++  protected accessor showBanner_: boolean = false;
++  protected accessor data_: LocalData|null = null;
++  protected accessor newTab_: NewTabChoice = 'prompt';
++  protected accessor zoom_: number = 1;
++  protected accessor autoPip_: boolean = true;
++  protected accessor spellcheck_: boolean = true;
++  protected accessor fill_: boolean = true;
++  protected accessor background_: boolean = false;
++  protected accessor update_: UpdateResult|null = null;
++  protected accessor checking_: boolean = false;
++  protected accessor query_: string = '';
++
++  protected zoomLevels_: number[] =
++      JSON.parse(loadTimeData.getString('presetZoomFactors'));
++
++  private onPrefsChanged_ = (prefs: chrome.settingsPrivate.PrefObject[]) => {
++    for (const pref of prefs) {
++      switch (pref.key) {
++        case NEW_TAB_PREF:
++          this.newTab_ = pref.value as NewTabChoice;
++          break;
++        case BACKGROUND_PREF:
++          this.background_ = !!pref.value;
++          break;
++        case SPELLCHECK_PREF:
++          this.spellcheck_ = !!pref.value;
++          break;
++        case FILL_PREF:
++          this.fill_ = !!pref.value;
++          break;
++      }
++    }
++  };
++
++  override connectedCallback() {
++    super.connectedCallback();
++    chrome.settingsPrivate.onPrefsChanged.addListener(this.onPrefsChanged_);
++    for (const key of
++             [NEW_TAB_PREF, BACKGROUND_PREF, SPELLCHECK_PREF, FILL_PREF]) {
++      chrome.settingsPrivate.getPref(key)
++          .then(pref => this.onPrefsChanged_([pref]))
++          .catch(() => {});
++    }
++    chrome.settingsPrivate.getDefaultZoom().then(zoom => this.zoom_ = zoom);
++    SiteSettingsBrowserProxyImpl.getInstance()
++        .getDefaultValueForContentType(
++            ContentSettingsTypes.AUTO_PICTURE_IN_PICTURE)
++        .then(value => this.autoPip_ = value.setting !== ContentSetting.BLOCK);
++    sendWithPromise<LocalData>('saturnGetGeneralInfo')
++        .then(data => this.data_ = data);
++
++    addWebUiListener(
++        'settings.updateDefaultBrowserState',
++        (info: DefaultBrowserInfo) => this.onDefaultBrowserState_(info));
++    DefaultBrowserBrowserProxyImpl.getInstance()
++        .requestDefaultBrowserState()
++        .then(info => this.onDefaultBrowserState_(info));
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    chrome.settingsPrivate.onPrefsChanged.removeListener(this.onPrefsChanged_);
++  }
++
++  private onDefaultBrowserState_(info: DefaultBrowserInfo) {
++    this.showBanner_ = !info.isDefault && info.canBeDefault &&
++        !info.isDisabledByPolicy &&
++        sessionStorage.getItem(BANNER_IGNORED) !== '1';
++  }
++
++  protected onSetDefaultClick_() {
++    DefaultBrowserBrowserProxyImpl.getInstance().setAsDefaultBrowser(false);
++  }
++
++  protected onIgnoreClick_() {
++    sessionStorage.setItem(BANNER_IGNORED, '1');
++    this.showBanner_ = false;
++  }
++
++  protected localDataText_(): string {
++    const d = this.data_;
++    if (!d) {
++      return '';
++    }
++    const n = (count: number, one: string, many: string) =>
++        `${count} ${count === 1 ? one : many}`;
++    return [
++      n(d.profiles, 'profile', 'profiles'),
++      n(d.spaces, 'space', 'spaces'),
++      n(d.favorites, 'favourite', 'favourites'),
++      n(d.pinned, 'pinned tab', 'pinned tabs'),
++    ].join(', ');
++  }
++
++  protected onImportClick_() {
++    Router.getInstance().navigateTo(routes.IMPORT_DATA);
++  }
++
++  protected onNewTabChange_(e: Event) {
++    const value = (e.target as HTMLSelectElement).value as NewTabChoice;
++    this.newTab_ = value;
++    chrome.settingsPrivate.setPref(NEW_TAB_PREF, value);
++  }
++
++  protected onZoomChange_(e: Event) {
++    this.zoom_ = parseFloat((e.target as HTMLSelectElement).value);
++    chrome.settingsPrivate.setDefaultZoom(this.zoom_);
++  }
++
++  protected zoomLabel_(zoom: number): string {
++    return `${Math.round(zoom * 100)}%`;
++  }
++
++  protected zoomSelected_(zoom: number): boolean {
++    return Math.abs(zoom - this.zoom_) < 0.001;
++  }
++
++  protected onAutoPipChange_(e: CustomEvent<boolean>) {
++    this.autoPip_ = e.detail;
++    SiteSettingsBrowserProxyImpl.getInstance().setDefaultValueForContentType(
++        ContentSettingsTypes.AUTO_PICTURE_IN_PICTURE,
++        e.detail ? ContentSetting.ASK : ContentSetting.BLOCK);
++  }
++
++  protected onPrefChange_(e: CustomEvent<boolean>) {
++    const key = (e.target as HTMLElement).dataset['pref']!;
++    chrome.settingsPrivate.setPref(key, e.detail);
++  }
++
++  protected onCheckUpdatesClick_() {
++    if (this.update_?.latest && !this.update_.upToDate && this.update_.url) {
++      window.open(this.update_.url);
++      return;
++    }
++    this.checking_ = true;
++    sendWithPromise<UpdateResult>('saturnCheckForUpdates').then(result => {
++      this.update_ = result;
++      this.checking_ = false;
++    });
++  }
++
++  protected versionTitle_(): string {
++    if (this.update_?.upToDate) {
++      return 'Version (Up to date)';
++    }
++    if (this.update_?.latest) {
++      return 'Version (Update available)';
++    }
++    return 'Version';
++  }
++
++  protected versionText_(): string {
++    const version = this.data_?.version || '';
++    const u = this.update_;
++    if (u?.error) {
++      return `${version} (${u.error})`;
++    }
++    if (u?.latest && !u.upToDate) {
++      return `${version} (Saturn ${u.latest} is available)`;
++    }
++    return version;
++  }
++
++  protected updateButtonText_(): string {
++    if (this.checking_) {
++      return 'Checking…';
++    }
++    if (this.update_?.latest && !this.update_.upToDate) {
++      return 'Download';
++    }
++    return 'Check for updates';
++  }
++
++  protected isSearching_(): boolean {
++    return this.query_.trim() !== '';
++  }
++
++  // Search: rows whose text contains every word of the query stay.
++  protected matches_(text: string): boolean {
++    const q = this.query_.trim().toLowerCase();
++    if (!q) {
++      return true;
++    }
++    const haystack = text.toLowerCase();
++    return q.split(/\s+/).every(word => haystack.includes(word));
++  }
++
++  searchContents(query: string): Promise<SearchResult> {
++    this.query_ = query;
++    const rows = [
++      'set saturn as default browser',
++      'local data import export data profiles spaces favourites pinned',
++      'sync with the server google drive',
++      'import from another browser bookmarks history passwords',
++      'new tab prompt window start page blank page ctrl+t',
++      'default page scale zoom',
++      'auto picture-in-picture video',
++      'spell check spelling',
++      'fill suggestions autofill addresses',
++      'version check for updates',
++      'background run notifications',
++    ];
++    const matchCount = rows.filter(row => this.matches_(row)).length;
++    return Promise.resolve({
++      canceled: false,
++      matchCount: query.trim() ? matchCount : 0,
++      wasClearSearch: query === '',
++    });
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'settings-saturn-general-page': SettingsSaturnGeneralPageElement;
++  }
++}
++
++customElements.define(
++    SettingsSaturnGeneralPageElement.is, SettingsSaturnGeneralPageElement);
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts b/chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts
+new file mode 100644
+index 0000000..7101da7
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts
+@@ -0,0 +1,43 @@
++// Copyright 2026 The Saturn Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Generated by saturn/scripts/gen_settings_icons.py. Do not edit by hand.
++
++import '//resources/cr_elements/cr_icon/cr_iconset.js';
++
++import {getTrustedHTML} from '//resources/js/static_types.js';
++
++const div = document.createElement('div');
++div.innerHTML = getTrustedHTML`
++<cr-iconset name="saturn" size="24">
++  <svg>
++    <defs>
++      <g id="accessible" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M10 16.5l2 -3l2 3m-2 -3v-2l3 -1m-6 0l3 1" /><path d="M11.5 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" /></g>
++      <g id="adjustments-horizontal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 6l8 0" /><path d="M16 6l4 0" /><path d="M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 12l2 0" /><path d="M10 12l10 0" /><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M4 18l11 0" /><path d="M19 18l1 0" /></g>
++      <g id="brightness-half" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9a3 3 0 0 0 0 6v-6" /><path d="M6 6h3.5l2.5 -2.5l2.5 2.5h3.5v3.5l2.5 2.5l-2.5 2.5v3.5h-3.5l-2.5 2.5l-2.5 -2.5h-3.5v-3.5l-2.5 -2.5l2.5 -2.5l0 -3.5" /></g>
++      <g id="chevron-down" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6 -6" /></g>
++      <g id="chevron-right" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6" /></g>
++      <g id="download" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" /></g>
++      <g id="external-link" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" /><path d="M11 13l9 -9" /><path d="M15 4h5v5" /></g>
++      <g id="flask" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3l6 0" /><path d="M10 9l4 0" /><path d="M10 3v6l-4 11a.7 .7 0 0 0 .5 1h11a.7 .7 0 0 0 .5 -1l-4 -11v-6" /></g>
++      <g id="gauge" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M13.41 10.59l2.59 -2.59" /><path d="M7 12a5 5 0 0 1 5 -5" /></g>
++      <g id="key" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0" /><path d="M15 9h.01" /></g>
++      <g id="language" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7" /><path d="M9 3v2c0 4.418 -2.239 8 -5 8" /><path d="M5 9c0 2.144 2.952 3.908 6.7 4" /><path d="M12 20l4 -9l4 9" /><path d="M19.1 18h-6.2" /></g>
++      <g id="power" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6a7.75 7.75 0 1 0 10 0" /><path d="M12 4l0 8" /></g>
++      <g id="puzzle" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3a1 1 0 0 0 1 -1v-1a2 2 0 0 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 0 1 0 4h-1a1 1 0 0 0 -1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-1a2 2 0 0 0 -4 0v1a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h1a2 2 0 0 0 0 -4h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1" /></g>
++      <g id="restore" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.06 13a9 9 0 1 0 .49 -4.087" /><path d="M3 4.001v5h5" /><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></g>
++      <g id="search" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M21 21l-6 -6" /></g>
++      <g id="shield-lock" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" /><path d="M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12l0 2.5" /></g>
++      <g id="selector" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4 -4l4 4" /><path d="M16 15l-4 4l-4 -4" /></g>
++      <g id="tools" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h4l13 -13a1.5 1.5 0 0 0 -4 -4l-13 13v4" /><path d="M14.5 5.5l4 4" /><path d="M12 8l-5 -5l-4 4l5 5" /><path d="M7 8l-1.5 1.5" /><path d="M16 12l5 5l-4 4l-5 -5" /><path d="M16 17l-1.5 1.5" /></g>
++      <g id="users" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /><path d="M21 21v-2a4 4 0 0 0 -3 -3.85" /></g>
++      <g id="x" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></g>
++      <g id="saturn" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(-5 -5.35)"><path d="M23.3098 17.3496C23.3098 20.8596 20.4698 23.6996 16.9598 23.6996C14.8098 23.6996 12.8998 22.6296 11.7598 20.9896M10.6099 17.35C10.6099 13.84 13.4498 11 16.9598 11C19.1098 11 21.0199 12.07 22.1599 13.71M8 17.3496H25.92"/></g>
++    </defs>
++  </svg>
++</cr-iconset>`;
++const iconsets = div.querySelectorAll('cr-iconset');
++for (const iconset of iconsets) {
++  document.head.appendChild(iconset);
++}
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_page.html.ts b/chrome/browser/resources/settings/saturn_page/saturn_page.html.ts
+index b04248e..8980c8e 100644
+--- a/chrome/browser/resources/settings/saturn_page/saturn_page.html.ts
++++ b/chrome/browser/resources/settings/saturn_page/saturn_page.html.ts
+@@ -10,7 +10,7 @@ export function getHtml(this: SettingsSaturnPageElement) {
+   // clang-format off
+   return html`<!--_html_template_start_-->
+ <div class="cr-centered-card-container">
+-<settings-section page-title="Saturn">
++<settings-section page-title="Sidebar">
+   <div class="cr-row first">
+     <div class="flex cr-padded-text">
+       <div>Space switcher</div>
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.html.ts b/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.html.ts
+new file mode 100644
+index 0000000..56088bf
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.html.ts
+@@ -0,0 +1,52 @@
++// Copyright 2026 The Saturn Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {SettingsSaturnProfilesPageElement} from './saturn_profiles_page.js';
++
++export function getHtml(this: SettingsSaturnProfilesPageElement) {
++  // clang-format off
++  return html`<!--_html_template_start_-->
++<h1 ?hidden="${this.query_.trim() !== ''}">Profiles and spaces</h1>
++
++<div class="group">
++  <div class="row">
++    <div class="text">
++      <div class="title">Spaces</div>
++      <div class="sub">
++        Rename, reorder, recolour or delete spaces, and choose each space's
++        profile
++      </div>
++    </div>
++    <button class="button" @click="${this.onEditSpacesClick_}">
++      Edit spaces
++    </button>
++  </div>
++</div>
++
++${this.profiles_.map(profile => html`
++  <div class="group">
++    <h2>${profile.name}</h2>
++    ${!profile.spaces.length ? html`
++      <div class="row">
++        <div class="text">
++          <div class="sub">No spaces use this profile yet</div>
++        </div>
++      </div>` : html`${profile.spaces.map(space => html`
++      <div class="row">
++        <div class="text">
++          <div class="title">${space.name}</div>
++          <div class="sub">${this.spaceText_(space)}</div>
++        </div>
++      </div>`)}`}
++  </div>`)}
++
++<footer>
++  Each profile keeps its own logins, cookies and site data. Every other
++  setting is shared by all profiles.
++</footer>
++<!--_html_template_end_-->`;
++  // clang-format on
++}
+diff --git a/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.ts b/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.ts
+new file mode 100644
+index 0000000..7bd151a
+--- /dev/null
++++ b/chrome/browser/resources/settings/saturn_page/saturn_profiles_page.ts
+@@ -0,0 +1,107 @@
++// Copyright 2026 The Saturn Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++/**
++ * @fileoverview 'settings-saturn-profiles-page': Saturn's profiles (sets of
++ * logins: each has its own cookies and site data) and the spaces that use
++ * them. Every other setting is shared by all profiles.
++ */
++
++import './saturn_icons.html.js';
++
++import {sendWithPromise} from 'chrome://resources/js/cr.js';
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {SearchResult} from '../search_settings.js';
++import type {SettingsPlugin} from '../settings_main/settings_plugin.js';
++
++import {getCss} from './saturn_general_page.css.js';
++import {getHtml} from './saturn_profiles_page.html.js';
++
++export interface ProfileSpace {
++  name: string;
++  favorites: number;
++  pinned: number;
++}
++
++export interface SaturnProfile {
++  name: string;
++  spaces: ProfileSpace[];
++}
++
++export class SettingsSaturnProfilesPageElement extends CrLitElement
++    implements SettingsPlugin {
++  static get is() {
++    return 'settings-saturn-profiles-page';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      profiles_: {type: Array},
++      query_: {type: String},
++    };
++  }
++
++  protected accessor profiles_: SaturnProfile[] = [];
++  protected accessor query_: string = '';
++
++  override connectedCallback() {
++    super.connectedCallback();
++    this.refresh_();
++    // Spaces may change in the sidebar while this page is open.
++    window.addEventListener('focus', this.refresh_);
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    window.removeEventListener('focus', this.refresh_);
++  }
++
++  private refresh_ = () => {
++    sendWithPromise<SaturnProfile[]>('saturnGetProfiles')
++        .then(profiles => this.profiles_ = profiles);
++  };
++
++  protected onEditSpacesClick_() {
++    chrome.send('saturnEditSpaces');
++  }
++
++  protected spaceText_(space: ProfileSpace): string {
++    const n = (count: number, one: string, many: string) =>
++        `${count} ${count === 1 ? one : many}`;
++    return `${n(space.favorites, 'favourite', 'favourites')}, ${
++        n(space.pinned, 'pinned tab', 'pinned tabs')}`;
++  }
++
++  searchContents(query: string): Promise<SearchResult> {
++    this.query_ = query;
++    const q = query.trim().toLowerCase();
++    const terms = 'profiles and spaces edit spaces logins cookies ' +
++        this.profiles_.map(p => p.name + ' ' + p.spaces.map(s => s.name))
++            .join(' ')
++            .toLowerCase();
++    return Promise.resolve({
++      canceled: false,
++      matchCount: q && q.split(/\s+/).every(w => terms.includes(w)) ? 1 : 0,
++      wasClearSearch: query === '',
++    });
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'settings-saturn-profiles-page': SettingsSaturnProfilesPageElement;
++  }
++}
++
++customElements.define(
++    SettingsSaturnProfilesPageElement.is, SettingsSaturnProfilesPageElement);
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.html b/chrome/browser/resources/settings/settings_main/settings_main.html
+index da55216..24f0323 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.html
++++ b/chrome/browser/resources/settings/settings_main/settings_main.html
+@@ -101,10 +101,19 @@
+     </div>
+   </template>
+ 
+-  <div slot="view" id="saturn">
++  <div slot="view" id="saturnGeneral">
+     <template is="dom-if" if="[[renderPlugin_(
+-        routes_.SATURN, lastRoute_, inSearchMode_)]]" update-when-false>
+-      <settings-saturn-page></settings-saturn-page>
++        routes_.SATURN_GENERAL, lastRoute_, inSearchMode_)]]"
++        update-when-false>
++      <settings-saturn-general-page></settings-saturn-general-page>
++    </template>
++  </div>
++
++  <div slot="view" id="saturnProfiles">
++    <template is="dom-if" if="[[renderPlugin_(
++        routes_.SATURN_PROFILES, lastRoute_, inSearchMode_)]]"
++        update-when-false>
++      <settings-saturn-profiles-page></settings-saturn-profiles-page>
+     </template>
+   </div>
+ 
+@@ -112,6 +121,8 @@
+     <div slot="view" id="appearance">
+       <template is="dom-if" if="[[renderPlugin_(
+           routes_.APPEARANCE, lastRoute_, inSearchMode_)]]" update-when-false>
++        <!-- Saturn: the sidebar's space switcher and emoji set. -->
++        <settings-saturn-page></settings-saturn-page>
+         <settings-appearance-page-index in-search-mode="[[inSearchMode_]]">
+         </settings-appearance-page-index>
+       </template>
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.ts b/chrome/browser/resources/settings/settings_main/settings_main.ts
+index 266f4e0..a8a76af 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.ts
+@@ -14,6 +14,8 @@ import '../about_page/about_page.js';
+ import '../ai_page/ai_page_index.js';
+ import '../appearance_page/appearance_page_index.js';
+ import '../saturn_page/saturn_page.js';
++import '../saturn_page/saturn_general_page.js';
++import '../saturn_page/saturn_profiles_page.js';
+ import '../autofill_page/autofill_page_index.js';
+ import '../on_startup_page/on_startup_page.js';
+ import '../people_page/people_page_index.js';
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.css b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+index 39cbccd..013666e 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+@@ -13,10 +13,12 @@
+  * #css_wrapper_metadata_end */
+ 
+ :host {
++  /* Saturn: the Figma sidebar (4234:1150) in its own colour. */
++  background: var(--saturn-settings-sidebar);
+   box-sizing: border-box;
+   display: block;
+-  padding-bottom: 5px; /* Prevents focus outlines from being cropped. */
+-  padding-top: 8px;
++  min-height: 100%;
++  padding: 23px 20px 20px;
+ }
+ 
+ :host-context([settings-refresh-2026]) .cr-nav-menu-item {
+@@ -104,23 +106,105 @@
+   opacity: 0;
+ }
+ 
+-/* Saturn: compact rows with a rounded-square selection (beats the
+- * refresh-2026 rules above by specificity). */
++/* Saturn: solid colours, no opacity: --saturn-settings-* come from
++ * settings_vars.css. */
++
++#search {
++  align-items: center;
++  background: var(--saturn-settings-field);
++  border: 1px solid var(--saturn-settings-field-border);
++  border-radius: 10px;
++  box-sizing: border-box;
++  color: var(--saturn-settings-text-dim);
++  display: flex;
++  gap: 6px;
++  height: 38px;
++  margin-bottom: 14px;
++  padding-inline: 9px;
++}
++
++#search:focus-within {
++  border-color: var(--saturn-settings-text-dim);
++}
++
++#search cr-icon {
++  --iron-icon-height: 20px;
++  --iron-icon-width: 20px;
++  flex: none;
++}
++
++#searchInput {
++  appearance: none;
++  background: none;
++  border: none;
++  color: var(--saturn-settings-text);
++  flex: 1;
++  font: 500 14px Inter, system-ui, sans-serif;
++  min-width: 0;
++  outline: none;
++  padding: 0;
++}
++
++#searchInput::placeholder {
++  color: var(--saturn-settings-text-dim);
++}
++
++#searchInput::-webkit-search-cancel-button {
++  display: none;
++}
++
++.group-label {
++  align-items: center;
++  background: none;
++  border: none;
++  color: var(--saturn-settings-text-dim);
++  display: flex;
++  font: 500 14px Inter, system-ui, sans-serif;
++  gap: 4px;
++  height: 22px;
++  margin: 10px 0 5px;
++  padding: 0;
++  text-align: start;
++}
++
++.group-label.toggle {
++  border-radius: 6px;
++  cursor: pointer;
++  margin-top: 18px;
++  width: fit-content;
++}
++
++.group-label.toggle:hover {
++  color: var(--saturn-settings-text);
++}
++
++.group-label cr-icon {
++  --iron-icon-height: 18px;
++  --iron-icon-width: 18px;
++  transition: transform 120ms ease;
++}
++
++.group-label cr-icon[collapsed] {
++  transform: rotate(-90deg);
++}
++
+ #menu .cr-nav-menu-item {
+-  --cr-nav-menu-item-content-height: 18px;
++  --cr-nav-menu-item-content-height: 20px;
+   --cr-nav-menu-item-background-color-selected: var(--saturn-settings-selected);
+-  --cr-nav-menu-item-color: var(--saturn-settings-text-secondary);
++  --cr-nav-menu-item-color: var(--saturn-settings-text);
+   --cr-nav-menu-item-color-selected: var(--saturn-settings-text);
+-  --cr-nav-menu-item-icon-color: var(--saturn-settings-text-secondary);
++  --cr-nav-menu-item-icon-color: var(--saturn-settings-text);
+   --cr-nav-menu-item-icon-color-selected: var(--saturn-settings-text);
+-  border-radius: 8px;
+-  font-size: 13px;
+-  font-weight: 500;
+-  line-height: 18px;
+-  margin-inline: 8px;
+-  min-height: 34px;
+-  padding-block: 8px;
++  border-radius: 10px;
++  box-sizing: border-box;
++  color: var(--saturn-settings-text);
++  font: 500 14px Inter, system-ui, sans-serif;
++  line-height: 20px;
++  margin: 0 0 5px;
++  min-height: 38px;
++  padding-block: 9px;
+   padding-inline: 10px;
++  width: 238px;
+ }
+ 
+ #menu .cr-nav-menu-item:hover {
+@@ -132,13 +216,31 @@
+ }
+ 
+ #menu .cr-nav-menu-item:focus {
+-  border-radius: 8px;
++  border-radius: 10px;
++}
++
++#menu .cr-nav-menu-item:focus:not(:focus-visible) {
++  outline: none;
+ }
+ 
+ #menu .cr-nav-menu-item cr-icon {
+-  height: 18px;
+-  margin-inline-end: 12px;
+-  width: 18px;
++  --iron-icon-fill-color: none;
++  color: inherit;
++  flex: none;
++  height: 20px;
++  margin-inline-end: 5px;
++  width: 20px;
++}
++
++#menu .cr-nav-menu-item.danger cr-icon {
++  color: var(--saturn-settings-danger);
++}
++
++#menu .cr-nav-menu-item cr-icon.trailing {
++  color: var(--saturn-settings-text-dim);
++  height: 16px;
++  margin-inline: auto 0;
++  width: 16px;
+ }
+ 
+ #menu .cr-nav-menu-item cr-ripple {
+@@ -146,5 +248,6 @@
+ }
+ 
+ #menu .menu-separator {
+-  border-bottom-color: var(--saturn-settings-border);
++  border-bottom: 1px solid var(--saturn-settings-separator);
++  margin: 13px 0 18px;
+ }
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html b/chrome/browser/resources/settings/settings_menu/settings_menu.html
+index edc21f6..3531e80 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html
+@@ -1,138 +1,133 @@
++    <!-- Saturn: search, the Saturn group, one Profile settings group
++         (shared by every Saturn profile), then Extensions and Flags. -->
++    <div id="search">
++      <cr-icon icon="saturn:search"></cr-icon>
++      <input id="searchInput" type="search" placeholder="Search..."
++          aria-label="Search settings" spellcheck="false"
++          .value="${this.query_}" @input="${this.onSearchInput_}"
++          @keydown="${this.onSearchKeydown_}">
++    </div>
+     <div role="navigation">
+-      <cr-menu-selector id="menu" selectable="a:not(#extensionsLink)"
++      <cr-menu-selector id="menu" selectable="a:not(.external)"
+           attr-for-selected="href" @iron-activate="${this.onIronActivate_}"
+           @click="${this.onLinkClick_}" selected-attribute="selected">
+-        <a role="menuitem"
+-            id="people" href="/people"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.people)}"
++        <div class="group-label">Saturn</div>
++        <a role="menuitem" id="saturnGeneral" href="/general"
+             class="cr-nav-menu-item">
+-<if expr="not _google_chrome">
+-          <cr-icon icon="settings:person"></cr-icon>
+-</if>
+-<if expr="_google_chrome">
+-          <cr-icon icon="settings-internal:google-g"></cr-icon>
+-</if>
+-          <span class="menu-label">$i18n{peoplePageTitle}</span>
+-          <cr-ripple></cr-ripple>
++          <cr-icon icon="saturn:saturn"></cr-icon>
++          <span class="menu-label">General</span>
+         </a>
+-        <a role="menuitem" id="autofill" href="/autofill"
+-            @click="${this.onAutofillClick_}"
+-            class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.yourSavedInfo)}">
+-          <cr-icon icon="settings:password-manager"></cr-icon>
+-          <span class="menu-label">$i18n{autofillPageTitle}</span>
+-          <cr-ripple></cr-ripple>
+-        </a>
+-        <a role="menuitem" id="privacy" href="/privacy"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.privacy)}"
++        <a role="menuitem" id="appearance" href="/appearance"
++            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.appearance)}"
+             class="cr-nav-menu-item">
+-          <cr-icon icon="settings:security"></cr-icon>
+-          <span class="menu-label">$i18n{privacyPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++          <cr-icon icon="saturn:brightness-half"></cr-icon>
++          <span class="menu-label">Appearance</span>
+         </a>
+         <a role="menuitem" id="performance" href="/performance"
+             class="cr-nav-menu-item"
+             ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.performance)}">
+-          <cr-icon icon="settings:speed"></cr-icon>
+-          <span class="menu-label">$i18n{performancePageTitle}</span>
+-          <cr-ripple></cr-ripple>
++          <cr-icon icon="saturn:gauge"></cr-icon>
++          <span class="menu-label">Performance</span>
+         </a>
+-        <a role="menuitem" id="ai" href="/ai"
+-            ?hidden="${!this.showAiPageMenuItem_()}"
+-            class="cr-nav-menu-item">
+-          <cr-icon icon="settings20:button-magic"></cr-icon>
+-          <span class="menu-label">$i18n{aiPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++<if expr="not is_chromeos">
++        <a role="menuitem" id="system" href="/system" class="cr-nav-menu-item"
++            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.system)}">
++          <cr-icon icon="saturn:tools"></cr-icon>
++          <span class="menu-label">System</span>
+         </a>
+-        <a role="menuitem" id="saturn" href="/saturn"
++</if>
++        <a role="menuitem" id="saturnProfiles" href="/profiles"
+             class="cr-nav-menu-item">
+-          <cr-icon icon="settings20:dashboard"></cr-icon>
+-          <span class="menu-label">Saturn</span>
+-          <cr-ripple></cr-ripple>
++          <cr-icon icon="saturn:users"></cr-icon>
++          <span class="menu-label">Profiles and spaces</span>
+         </a>
+-        <a role="menuitem" id="appearance" href="/appearance"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.appearance)}"
++
++        <button class="group-label toggle" aria-expanded="${!this.collapsedGroup_}"
++            @click="${this.onGroupToggleClick_}">
++          <span>Profile settings</span>
++          <cr-icon icon="saturn:chevron-down"
++              ?collapsed="${this.collapsedGroup_}"></cr-icon>
++        </button>
++        <a role="menuitem" id="autofill" href="/autofill"
++            @click="${this.onAutofillClick_}"
++            class="cr-nav-menu-item"
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.yourSavedInfo)}">
++          <cr-icon icon="saturn:key"></cr-icon>
++          <span class="menu-label">Autofill and passwords</span>
++        </a>
++        <a role="menuitem" id="privacy" href="/privacy"
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.privacy)}"
+             class="cr-nav-menu-item">
+-          <cr-icon icon="settings:palette"></cr-icon>
+-          <span class="menu-label">$i18n{appearancePageTitle}</span>
+-          <cr-ripple></cr-ripple>
++          <cr-icon icon="saturn:shield-lock"></cr-icon>
++          <span class="menu-label">Privacy and security</span>
+         </a>
+-        <a role="menuitem" id="search" href="/search" class="cr-nav-menu-item">
+-          <cr-icon icon="settings:search"></cr-icon>
+-          <span class="menu-label">$i18n{searchPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++        <a role="menuitem" id="siteSettings" href="/content"
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.privacy)}"
++            class="cr-nav-menu-item">
++          <cr-icon icon="saturn:adjustments-horizontal"></cr-icon>
++          <span class="menu-label">Site settings</span>
+         </a>
+-<if expr="not is_chromeos">
+-        <a role="menuitem" id="defaultBrowser" class="cr-nav-menu-item"
+-          href="/defaultBrowser"
+-          ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.defaultBrowser)}">
+-          <cr-icon icon="settings:web-asset"></cr-icon>
+-          <span class="menu-label">$i18n{defaultBrowser}</span>
+-          <cr-ripple></cr-ripple>
++        <a role="menuitem" id="searchEngine" href="/search"
++            ?hidden="${this.collapsedGroup_}" class="cr-nav-menu-item">
++          <cr-icon icon="saturn:search"></cr-icon>
++          <span class="menu-label">Search engine</span>
+         </a>
+-</if>
+         <a role="menuitem" id="onStartup" href="/onStartup"
+             class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.onStartup)}">
+-          <cr-icon icon="settings:power-settings-new"></cr-icon>
+-          <span class="menu-label">$i18n{onStartup}</span>
+-          <cr-ripple></cr-ripple>
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.onStartup)}">
++          <cr-icon icon="saturn:power"></cr-icon>
++          <span class="menu-label">Tabs and startup</span>
+         </a>
+-        <div class="menu-separator"></div>
+-        <a role="menuitem" id="languages" href="/languages"
++        <a role="menuitem" id="downloads" href="/downloads"
+             class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.languages)}">
+-          <cr-icon icon="settings:translate"></cr-icon>
+-          <span class="menu-label">$i18n{languagesPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.downloads)}">
++          <cr-icon icon="saturn:download"></cr-icon>
++          <span class="menu-label">Downloads</span>
+         </a>
+-        <a role="menuitem" id="downloads" href="/downloads"
++        <a role="menuitem" id="languages" href="/languages"
+             class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.downloads)}">
+-          <cr-icon icon="settings:download"></cr-icon>
+-          <span class="menu-label">$i18n{downloadsPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.languages)}">
++          <cr-icon icon="saturn:language"></cr-icon>
++          <span class="menu-label">Languages</span>
+         </a>
+         <a role="menuitem" id="accessibility" href="/accessibility"
+             class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.a11y)}">
+-          <cr-icon icon="settings:accessibility"></cr-icon>
+-          <span class="menu-label">$i18n{a11yPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.a11y)}">
++          <cr-icon icon="saturn:accessible"></cr-icon>
++          <span class="menu-label">Accessibility</span>
+         </a>
+-<if expr="not is_chromeos">
+-        <a role="menuitem" id="system" href="/system" class="cr-nav-menu-item"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.system)}">
+-          <cr-icon icon="settings:build"></cr-icon>
+-          <span class="menu-label">$i18n{systemPageTitle}</span>
+-          <cr-ripple></cr-ripple>
+-        </a>
+-</if>
+         <a role="menuitem" id="reset" href="/reset"
+-            ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.reset)}"
+-            class="cr-nav-menu-item">
+-          <cr-icon icon="settings:restart-alt"></cr-icon>
+-          <span class="menu-label">$i18n{resetPageTitle}</span>
+-          <cr-ripple></cr-ripple>
++            ?hidden="${this.collapsedGroup_ ||
++                this.shouldHideMenuItem_(this.pageVisibility_?.reset)}"
++            class="cr-nav-menu-item danger">
++          <cr-icon icon="saturn:restore"></cr-icon>
++          <span class="menu-label">Reset settings</span>
+         </a>
+-        <div ?hidden="${this.hideBottomMenuSeparator_()}"
+-            class="menu-separator"></div>
+-        <a role="menuitem" id="extensionsLink" class="cr-nav-menu-item"
++
++        <div class="menu-separator"></div>
++        <a role="menuitem" id="extensionsLink" class="cr-nav-menu-item external"
+             href="chrome://extensions" target="_blank"
+             ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.extensions)}"
+-            @click="${this.onExtensionsLinkClick_}"
+-            title="$i18n{extensionsLinkTooltip}">
+-          <cr-icon icon="settings:chrome-extension"></cr-icon>
+-          <span class="menu-label">$i18n{extensionsPageTitle}</span>
+-          <div class="cr-icon icon-external"></div>
+-          <cr-ripple></cr-ripple>
+-        </a>
+-        <a role="menuitem" id="about-menu" href="/help"
+-            class="cr-nav-menu-item">
+-          <cr-icon icon="cr:chrome-product"></cr-icon>
+-          <span class="menu-label">$i18n{aboutPageTitle}</span>
+-          <cr-ripple></cr-ripple>
+-        </a>
++            @click="${this.onExtensionsLinkClick_}">
++          <cr-icon icon="saturn:puzzle"></cr-icon>
++          <span class="menu-label">Extensions</span>
++          <cr-icon class="trailing" icon="saturn:external-link"></cr-icon>
++        </a>
++        <a role="menuitem" id="flagsLink" class="cr-nav-menu-item external"
++            href="chrome://flags" target="_blank">
++          <cr-icon icon="saturn:flask"></cr-icon>
++          <span class="menu-label">Flags</span>
++          <cr-icon class="trailing" icon="saturn:external-link"></cr-icon>
++        </a>
++        <!-- Kept for code that expects it; Chromium's People page (no
++             sign-in here) is not in the menu. -->
++        <a role="menuitem" id="people" href="/people" hidden></a>
+       </cr-menu-selector>
+     </div>
+-
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
+index 931eefe..435d43d 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
+@@ -11,6 +11,7 @@ import 'chrome://resources/cr_elements/cr_ripple/cr_ripple.js';
+ import 'chrome://resources/cr_elements/icons.html.js';
+ import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
+ import '../icons.html.js';
++import '../saturn_page/saturn_icons.html.js';
+ // <if expr="_google_chrome">
+ import '../internal/icons.html.js';
+ 
+@@ -27,6 +28,7 @@ import {pageVisibility} from '../page_visibility.js';
+ import type {PageVisibility} from '../page_visibility.js';
+ import type {Route} from '../router.js';
+ import {RouteObserverMixinLit, Router} from '../router.js';
++import {routes} from '../route.js';
+ 
+ import {getCss} from './settings_menu.css.js';
+ import {getHtml} from './settings_menu.html.js';
+@@ -85,9 +87,56 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+       pageVisibility_: {type: Object},
+ 
+       showAiPage_: {type: Boolean},
++      query_: {type: String},
++      collapsedGroup_: {type: Boolean},
+     };
+   }
+ 
++  // Saturn: the sidebar's search box (instead of the toolbar's) and the
++  // Profile settings group, which can be collapsed (remembered).
++  protected accessor query_: string = '';
++  protected accessor collapsedGroup_: boolean =
++      localStorage.getItem('saturnProfileGroupCollapsed') === '1';
++  private searchTimer_: number = 0;
++
++  protected onSearchInput_(e: Event) {
++    this.query_ = (e.target as HTMLInputElement).value;
++    clearTimeout(this.searchTimer_);
++    this.searchTimer_ = setTimeout(() => this.search_(), 150);
++  }
++
++  protected onSearchKeydown_(e: KeyboardEvent) {
++    if (e.key === 'Escape' && this.query_) {
++      e.preventDefault();
++      this.query_ = '';
++      (e.target as HTMLInputElement).value = '';
++      this.search_();
++    }
++  }
++
++  private search_() {
++    const query = this.query_.trim().substring(0, 64);
++    Router.getInstance().navigateTo(
++        routes.BASIC,
++        query ? new URLSearchParams('search=' + encodeURIComponent(query)) :
++                undefined,
++        /* removeSearch */ true);
++  }
++
++  focusSearch() {
++    this.shadowRoot.querySelector<HTMLInputElement>('#searchInput')?.focus();
++  }
++
++  searchHasFocus(): boolean {
++    return this.shadowRoot.activeElement?.id === 'searchInput';
++  }
++
++  protected onGroupToggleClick_() {
++    this.collapsedGroup_ = !this.collapsedGroup_;
++    localStorage.setItem(
++        'saturnProfileGroupCollapsed', this.collapsedGroup_ ? '1' : '0');
++  }
++
+   accessor collapsed: boolean = false;
+   protected accessor pageVisibility_: PageVisibility|undefined = pageVisibility;
+   private accessor showAiPage_: boolean = loadTimeData.getBoolean('showAiPage');
+@@ -106,6 +155,28 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+ 
+   override currentRouteChanged(newRoute: Route) {
+     // Focus the initially selected path.
++    const search =
++        Router.getInstance().getQueryParameters().get('search') || '';
++    if (search !== this.query_.trim()) {
++      this.query_ = search;
++    }
++    // Saturn: the most specific item wins (Site settings, /content, sits
++    // inside Privacy, /privacy).
++    let best = '';
++    let bestDepth = -1;
++    for (const anchor of this.shadowRoot.querySelectorAll('a')) {
++      const pathname = anchor.getAttribute('href')!;
++      const anchorRoute = Router.getInstance().getRouteForPath(pathname);
++      if (anchorRoute && anchorRoute.contains(newRoute) &&
++          anchorRoute.depth > bestDepth) {
++        best = pathname;
++        bestDepth = anchorRoute.depth;
++      }
++    }
++    if (best) {
++      this.setSelectedPath_(best);
++      return;
++    }
+     const anchors = this.shadowRoot.querySelectorAll('a');
+     for (let i = 0; i < anchors.length; ++i) {
+       // Purposefully grabbing the 'href' attribute and not the property.
+@@ -133,7 +204,7 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+    * accessibility purposes, taps are handled separately.
+    */
+   protected onLinkClick_(event: Event) {
+-    if ((event.target as HTMLElement).matches('a:not(#extensionsLink)')) {
++    if ((event.target as HTMLElement).closest('a:not(.external)')) {
+       event.preventDefault();
+     }
+   }
+diff --git a/chrome/browser/resources/settings/settings_page/settings_section.css b/chrome/browser/resources/settings/settings_page/settings_section.css
+index f8be510..ed78c9e 100644
+--- a/chrome/browser/resources/settings/settings_page/settings_section.css
++++ b/chrome/browser/resources/settings/settings_page/settings_section.css
+@@ -69,19 +69,19 @@
+   }
+ }
+ 
+-/* Saturn: a big page title above the cards. */
++/* Saturn: a big page title above the cards (Figma: Inter Bold 28). */
+ #header #title,
+ #header .title {
+   color: var(--cr-primary-text-color);
+-  font-size: 26px;
+-  font-weight: 700;
++  font: 700 28px/34px Inter, system-ui, sans-serif;
+   letter-spacing: -0.2px;
+-  line-height: 32px;
+   margin: 0;
+-  padding: 28px 4px 16px;
++  padding: 40px 0 20px;
+ }
+ 
+ :host #card {
+   border: none;
+-  box-shadow: var(--cr-card-shadow);
++  border-radius: 10px;
++  box-shadow: none;
++  overflow: hidden;
+ }
+diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.css b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+index d7399d2..22937ad 100644
+--- a/chrome/browser/resources/settings/settings_ui/settings_ui.css
++++ b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+@@ -16,7 +16,8 @@
+   display: flex;
+   flex-direction: column;
+   height: 100%;
+-  --settings-menu-width: 266px;
++  /* Saturn: the Figma sidebar width. */
++  --settings-menu-width: 278px;
+   /* Centered cards has a max-width of var(--cr-centered-card-max-width)
+    * and a width of a certain percentage. Therefore, to make room for the
+    * cards to be at their max width, the flex-basis of #main needs to be
+@@ -27,7 +28,7 @@
+ 
+ :host-context([settings-refresh-2026]) {
+   --settings-menu-label-fade-collapse-time: 50ms;
+-  --settings-menu-width: 250px;
++  --settings-menu-width: 278px;
+   --settings-menu-width-collapse-time: 100ms;
+ }
+ 
+@@ -51,6 +52,8 @@
+ }
+ 
+ cr-toolbar {
++  /* Saturn: hidden, the search box is in the sidebar. */
++  display: none;
+   min-height: 56px;
+   --cr-toolbar-center-basis: var(--settings-main-basis);
+ }
+@@ -80,12 +83,14 @@ cr-toolbar:not([narrow]) {
+ }
+ 
+ #left {
++  flex: 0 0 var(--settings-menu-width);
+   height: 100%;
+   position: sticky;
+   top: 0;
+ }
+ 
+ #left settings-menu {
++  height: 100%;
+   max-height: 100%;
+   overflow: auto;
+   overscroll-behavior: contain;
+@@ -98,6 +103,7 @@ cr-toolbar:not([narrow]) {
+ 
+ #main {
+   flex-basis: var(--settings-main-basis);
++  padding-bottom: 40px;
+ }
+ 
+ /* The breakpoint of 980px was decided on by the rounded sum of
+@@ -112,14 +118,5 @@ cr-toolbar:not([narrow]) {
+   }
+ }
+ 
+-/* Saturn: the toolbar blends into the page. */
+-:host cr-toolbar {
+-  --iron-icon-fill-color: var(--saturn-settings-text-secondary);
+-  background: var(--saturn-settings-page);
+-  color: var(--saturn-settings-text);
+-}
+-
+-cr-toolbar::part(search-field) {
+-  background: var(--saturn-settings-hover);
+-  border-radius: 8px;
+-}
++/* Saturn: no toolbar (search lives in the sidebar, see cr-toolbar above);
++ * the sidebar runs the full height in its own colour. */
+diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.ts b/chrome/browser/resources/settings/settings_ui/settings_ui.ts
+index 8fd66a2..abd511e 100644
+--- a/chrome/browser/resources/settings/settings_ui/settings_ui.ts
++++ b/chrome/browser/resources/settings/settings_ui/settings_ui.ts
+@@ -216,13 +216,14 @@ export class SettingsUiElement extends SettingsUiElementBase {
+     if (modalContextOpen) {
+       return false;
+     }
+-    this.$.toolbar.getSearchField().showAndFocus();
++    // Saturn: the search box is in the sidebar.
++    this.$.leftMenu.focusSearch();
+     return true;
+   }
+ 
+   // Override FindShortcutMixin methods.
+   override searchInputHasFocus(): boolean {
+-    return this.$.toolbar.getSearchField().isSearchFocused();
++    return this.$.leftMenu.searchHasFocus();
+   }
+ 
+   /**
+@@ -291,12 +292,13 @@ export class SettingsUiElement extends SettingsUiElementBase {
+     });
+   }
+ 
++  // Saturn: the sidebar always shows in full (it holds the search box).
+   protected getLeftMenuHidden_(): boolean {
+-    return this.narrow_ && !this.isSettingsRefresh2026_;
++    return false;
+   }
+ 
+   protected getLeftMenuCollapsed_(): boolean {
+-    return this.narrow_ && this.isSettingsRefresh2026_;
++    return false;
+   }
+ 
+   protected onToolbarNarrowChanged_(e: CustomEvent<{value: boolean}>) {
+diff --git a/chrome/browser/resources/settings/settings_vars.css b/chrome/browser/resources/settings/settings_vars.css
+index e099b27..00fda71 100644
+--- a/chrome/browser/resources/settings/settings_vars.css
++++ b/chrome/browser/resources/settings/settings_vars.css
+@@ -52,44 +52,113 @@ html[settings-refresh-2026] {
+   }
+ }
+ 
+-/* Saturn: a flat, neutral look (dark page, quiet cards, no Material tint).
+- * html:root outranks the colour provider's html rules. */
++/* Saturn: Figma 4183:397 / 4234:1150. Solid colours (no opacity, cheaper
++ * to paint). Dark: page #151515, cards #222, sidebar #0D0D0D; light is the
++ * mirror image with white cards. html:root outranks the colour provider's
++ * html rules. */
++@font-face {
++  font-family: Inter;
++  font-weight: 400;
++  src: url(saturn-fonts/Inter-Regular.ttf);
++}
++
++@font-face {
++  font-family: Inter;
++  font-weight: 500;
++  src: url(saturn-fonts/Inter-Medium.ttf);
++}
++
++@font-face {
++  font-family: Inter;
++  font-weight: 600;
++  src: url(saturn-fonts/Inter-SemiBold.ttf);
++}
++
++@font-face {
++  font-family: Inter;
++  font-weight: 700;
++  src: url(saturn-fonts/Inter-Bold.ttf);
++}
++
+ html:root {
+-  --saturn-settings-page: #EEE;
+-  --saturn-settings-card: #F7F7F7;
+-  --saturn-settings-border: rgba(0, 0, 0, 0.06);
+-  --saturn-settings-hover: rgba(0, 0, 0, 0.05);
+-  --saturn-settings-selected: rgba(0, 0, 0, 0.07);
+-  --saturn-settings-text: #1A1A1A;
+-  --saturn-settings-text-secondary: rgba(26, 26, 26, 0.55);
++  --saturn-settings-page: #EAEAEA;
++  --saturn-settings-sidebar: #F2F2F2;
++  --saturn-settings-card: #FFF;
++  --saturn-settings-card-hover: #F6F6F6;
++  --saturn-settings-button: #EDEDED;
++  --saturn-settings-button-hover: #E2E2E2;
++  --saturn-settings-field: #E6E6E6;
++  --saturn-settings-field-border: #D2D2D2;
++  --saturn-settings-hover: #E4E4E4;
++  --saturn-settings-selected: #D9D9D9;
++  --saturn-settings-separator: #DCDCDC;
++  --saturn-settings-text: #151515;
++  --saturn-settings-text-secondary: #707070;
++  --saturn-settings-text-dim: #7A7A7A;
++  --saturn-settings-link: #2F7BC4;
++  --saturn-settings-danger: #E5484D;
++  --saturn-settings-banner: #D8E7F5;
++  --saturn-settings-banner-text: #10263A;
++  --saturn-settings-banner-button: #BCD0E2;
++  --saturn-settings-banner-button-hover: #ADC3D8;
++  --saturn-settings-accent: #418DD4;
++  --saturn-settings-accent-hover: #3580C6;
++  --saturn-toggle-on: #00DD8F;
++  --saturn-toggle-off: #D0D0D0;
+ 
+   --color-webui-page-background: var(--saturn-settings-page);
+   --color-settings-webui-page-background: var(--saturn-settings-page);
+   --cr-card-background-color: var(--saturn-settings-card);
+-  --cr-card-border-radius: 12px;
+-  --cr-card-shadow: 0 0 0 1px var(--saturn-settings-border);
++  --cr-card-border-radius: 10px;
++  --cr-card-shadow: none;
+   --cr-primary-text-color: var(--saturn-settings-text);
+   --cr-secondary-text-color: var(--saturn-settings-text-secondary);
+-  --cr-separator-color: var(--saturn-settings-border);
+-  --cr-separator-line: 1px solid var(--saturn-settings-border);
+-  --cr-hover-background-color: var(--saturn-settings-hover);
+-  --cr-centered-card-max-width: 720px;
++  --cr-separator-color: var(--saturn-settings-page);
++  --cr-separator-line: 2px solid var(--saturn-settings-page);
++  --cr-hover-background-color: var(--saturn-settings-card-hover);
++  --cr-centered-card-max-width: 636px;
++  --cr-link-color: var(--saturn-settings-link);
++  --cr-button-background-color: var(--saturn-settings-button);
++  --cr-button-border-color: transparent;
++  --cr-button-text-color: var(--saturn-settings-text);
++  --cr-checked-color: var(--saturn-settings-accent);
++  --color-button-background-prominent: var(--saturn-settings-accent);
+   --color-settings-nav-menu-item-background: var(--saturn-settings-selected);
+-  --color-settings-nav-menu-item-foreground: var(--saturn-settings-text-secondary);
++  --color-settings-nav-menu-item-foreground: var(--saturn-settings-text);
+   --color-settings-nav-menu-item-foreground-selected: var(--saturn-settings-text);
+-  --color-settings-nav-menu-item-icon: var(--saturn-settings-text-secondary);
+-  --color-toolbar-search-field-background: var(--saturn-settings-hover);
++  --color-settings-nav-menu-item-icon: var(--saturn-settings-text);
++  --color-toggle-button-track-on: var(--saturn-toggle-on);
++  --color-toggle-button-thumb-on: #FFF;
++  --color-toggle-button-thumb-on-hover: #FFF;
++  --color-toggle-button-track-off: var(--saturn-toggle-off);
++  --color-toggle-button-thumb-off: #FFF;
+   --iron-icon-fill-color: var(--saturn-settings-text-secondary);
++  font-family: Inter, system-ui, sans-serif;
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   html:root {
+-    --saturn-settings-page: #161616;
+-    --saturn-settings-card: #1E1E1E;
+-    --saturn-settings-border: rgba(255, 255, 255, 0.06);
+-    --saturn-settings-hover: rgba(255, 255, 255, 0.05);
+-    --saturn-settings-selected: rgba(255, 255, 255, 0.08);
++    --saturn-settings-page: #151515;
++    --saturn-settings-sidebar: #0D0D0D;
++    --saturn-settings-card: #222;
++    --saturn-settings-card-hover: #292929;
++    --saturn-settings-button: #383838;
++    --saturn-settings-button-hover: #434343;
++    --saturn-settings-field: #252525;
++    --saturn-settings-field-border: #3D3D3D;
++    --saturn-settings-hover: #1F1F1F;
++    --saturn-settings-selected: #3D3D3D;
++    --saturn-settings-separator: #222;
+     --saturn-settings-text: #FFF;
+-    --saturn-settings-text-secondary: rgba(255, 255, 255, 0.5);
++    --saturn-settings-text-secondary: #909090;
++    --saturn-settings-text-dim: #868686;
++    --saturn-settings-link: #418DD4;
++    --saturn-settings-danger: #FF5A5F;
++    --saturn-settings-banner: #193046;
++    --saturn-settings-banner-text: #FFF;
++    --saturn-settings-banner-button: #5E6E7D;
++    --saturn-settings-banner-button-hover: #6B7B8A;
++    --saturn-toggle-on: #00B978;
++    --saturn-toggle-off: #4A4A4A;
+   }
+ }
+diff --git a/chrome/browser/ui/tabs/saturn_store.cc b/chrome/browser/ui/tabs/saturn_store.cc
+index 87448aa..59db3a9 100644
+--- a/chrome/browser/ui/tabs/saturn_store.cc
++++ b/chrome/browser/ui/tabs/saturn_store.cc
+@@ -892,8 +892,11 @@ bool IsStartPageTab(const content::WebContents* contents) {
+   }
+   const GURL& url =
+       const_cast<content::WebContents*>(contents)->GetVisibleURL();
+-  return url.SchemeIs("chrome") && (url.host() == "start" ||
+-                                    url.host() == "newtab");
++  // chrome://start/blank.html (New tab set to "Blank page") is an ordinary
++  // tab; it only shares the see-through background.
++  return url.SchemeIs("chrome") &&
++         ((url.host() == "start" && url.path() != "/blank.html") ||
++          url.host() == "newtab");
+ }
+ 
+ content::WebContents* FindItemTab(BrowserWindowInterface* browser,
+diff --git a/chrome/browser/ui/views/toolbar/saturn_url_pill.cc b/chrome/browser/ui/views/toolbar/saturn_url_pill.cc
+index addf845..2167f39 100644
+--- a/chrome/browser/ui/views/toolbar/saturn_url_pill.cc
++++ b/chrome/browser/ui/views/toolbar/saturn_url_pill.cc
+@@ -19,11 +19,13 @@
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/autocomplete/autocomplete_classifier_factory.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ssl/chrome_security_state_util.h"
+ #include "chrome/browser/ui/browser.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_commands.h"
++#include "chrome/browser/ui/browser_tabstrip.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -33,9 +35,11 @@
+ #include "components/security_state/core/security_state.h"
+ #include "chrome/browser/ui/views/frame/saturn_theme.h"
+ #include "components/omnibox/browser/autocomplete_classifier.h"
++#include "components/prefs/pref_service.h"
+ #include "components/omnibox/browser/autocomplete_match.h"
+ #include "components/url_formatter/url_formatter.h"
+ #include "content/public/browser/web_contents.h"
++#include "content/public/common/url_constants.h"
+ #include "third_party/metrics_proto/omnibox_event.pb.h"
+ #include "ui/base/class_property.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -88,8 +92,9 @@ GURL ActiveUrl(BrowserView* browser_view) {
+   return contents ? contents->GetVisibleURL() : GURL();
+ }
+ 
+-// "https://www.youtube.com/watch?v=..." -> "youtube.com". Non-web pages show
+-// their formatted URL ("saturn://settings").
++// "https://www.youtube.com/watch?v=..." -> "youtube.com". Saturn's own pages
++// show just their name ("saturn://settings/appearance" -> "saturn://settings"),
++// other pages their formatted URL.
+ std::u16string DisplayDomain(const GURL& url) {
+   if (url.is_empty() || url.IsAboutBlank()) {
+     return std::u16string();
+@@ -101,6 +106,9 @@ std::u16string DisplayDomain(const GURL& url) {
+     }
+     return url_formatter::IDNToUnicode(host);
+   }
++  if (url.SchemeIs(content::kChromeUIScheme) && url.has_host()) {
++    return url_formatter::FormatUrl(url.GetWithEmptyPath());
++  }
+   return url_formatter::FormatUrl(url);
+ }
+ 
+@@ -447,7 +455,19 @@ void ShowSaturnUrlPopup(BrowserView* browser_view,
+   if (!browser_view || !browser_view->GetWidget()) {
+     return;
+   }
+-  // Saturn's command bar (suggestions, fill-in, pins).
++  // A new tab opens what Settings > General > New tab says: the command bar
++  // (suggestions, fill-in, pins), a start page or a blank page.
++  if (new_tab && text.empty()) {
++    const std::string choice =
++        g_browser_process->local_state()->GetString("saturn.new_tab");
++    if (choice == "start" || choice == "blank") {
++      chrome::AddTabAt(browser_view->browser(),
++                       GURL(choice == "start" ? "chrome://start/"
++                                              : "chrome://start/blank.html"),
++                       -1, /*foreground=*/true);
++      return;
++    }
++  }
+   ShowSaturnCommandBar(browser_view, text, new_tab);
+ }
+ 
+diff --git a/chrome/browser/ui/webui/saturn_start/resources/blank.css b/chrome/browser/ui/webui/saturn_start/resources/blank.css
+new file mode 100644
+index 0000000..4929024
+--- /dev/null
++++ b/chrome/browser/ui/webui/saturn_start/resources/blank.css
+@@ -0,0 +1,12 @@
++/* See-through like the start page, with a light tint (Settings > General >
++ * New tab > Blank page). */
++html {
++  background: rgba(0, 0, 0, 0.2);
++  height: 100%;
++}
++
++@media (prefers-color-scheme: light) {
++  html {
++    background: rgba(255, 255, 255, 0.2);
++  }
++}
+diff --git a/chrome/browser/ui/webui/saturn_start/resources/blank.html b/chrome/browser/ui/webui/saturn_start/resources/blank.html
+new file mode 100644
+index 0000000..a30fae1
+--- /dev/null
++++ b/chrome/browser/ui/webui/saturn_start/resources/blank.html
+@@ -0,0 +1,9 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<title>New tab</title>
++<link rel="stylesheet" href="blank.css">
++</head>
++<body></body>
++</html>
+diff --git a/chrome/browser/ui/webui/saturn_start/saturn_start_page.h b/chrome/browser/ui/webui/saturn_start/saturn_start_page.h
+index c58a6b6..e51b083 100644
+--- a/chrome/browser/ui/webui/saturn_start/saturn_start_page.h
++++ b/chrome/browser/ui/webui/saturn_start/saturn_start_page.h
+@@ -1228,8 +1228,37 @@ window.saturnStartDay = (day) => {
+ chrome.send('startTheme');
+ )SATURN";
+ 
+-// search.svg (1208 bytes)
++// blank.html (157 bytes)
+ inline constexpr char kFile3[] =
++    R"SATURN(<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<title>New tab</title>
++<link rel="stylesheet" href="blank.css">
++</head>
++<body></body>
++</html>
++)SATURN";
++
++// blank.css (261 bytes)
++inline constexpr char kFile4[] =
++    R"SATURN(/* See-through like the start page, with a light tint (Settings > General >
++ * New tab > Blank page). */
++html {
++  background: rgba(0, 0, 0, 0.2);
++  height: 100%;
++}
++
++@media (prefers-color-scheme: light) {
++  html {
++    background: rgba(255, 255, 255, 0.2);
++  }
++}
++)SATURN";
++
++// search.svg (1208 bytes)
++inline constexpr char kFile5[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g clip-path="url(#clip0_4125_371)">
+ <path d="M2.5 8.33333C2.5 9.09938 2.65088 9.85792 2.94404 10.5657C3.23719 11.2734 3.66687 11.9164 4.20854 12.4581C4.75022 12.9998 5.39328 13.4295 6.10101 13.7226C6.80875 14.0158 7.56729 14.1667 8.33333 14.1667C9.09938 14.1667 9.85792 14.0158 10.5657 13.7226C11.2734 13.4295 11.9164 12.9998 12.4581 12.4581C12.9998 11.9164 13.4295 11.2734 13.7226 10.5657C14.0158 9.85792 14.1667 9.09938 14.1667 8.33333C14.1667 7.56729 14.0158 6.80875 13.7226 6.10101C13.4295 5.39328 12.9998 4.75022 12.4581 4.20854C11.9164 3.66687 11.2734 3.23719 10.5657 2.94404C9.85792 2.65088 9.09938 2.5 8.33333 2.5C7.56729 2.5 6.80875 2.65088 6.10101 2.94404C5.39328 3.23719 4.75022 3.66687 4.20854 4.20854C3.66687 4.75022 3.23719 5.39328 2.94404 6.10101C2.65088 6.80875 2.5 7.56729 2.5 8.33333Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+@@ -1244,7 +1273,7 @@ inline constexpr char kFile3[] =
+ )SATURN";
+ 
+ // space.html (3392 bytes)
+-inline constexpr char kFile4[] =
++inline constexpr char kFile6[] =
+     R"SATURN(<!doctype html>
+ <html lang="en">
+ <head>
+@@ -1320,7 +1349,7 @@ inline constexpr char kFile4[] =
+ )SATURN";
+ 
+ // space.css (12333 bytes)
+-inline constexpr char kFile5[] =
++inline constexpr char kFile7[] =
+     R"SATURN(@font-face {
+   font-family: Inter;
+   src: url(Inter-Regular.ttf);
+@@ -1966,7 +1995,7 @@ body.tool.dim::before {
+ )SATURN";
+ 
+ // space.js (97844 bytes)
+-inline constexpr char kFile6[] =
++inline constexpr char kFile8[] =
+     R"SATURN(// Generated by saturn/scripts/gen_space_icons.py. Do not edit.
+ // Tabler Icons (MIT) and unicode-emoji-json (MIT).
+ const SPACE_ICONS = [{"name":"Work","items":[["briefcase",[["path",{"d":"M22 13.478v4.522a3 3 0 0 1 -3 3h-14a3 3 0 0 1 -3 -3v-4.522l.553 .277a20.999 20.999 0 0 0 18.897 -.002l.55 -.275zm-8 -11.478a3 3 0 0 1 3 3v1h2a3 3 0 0 1 3 3v2.242l-1.447 .724a19.002 19.002 0 0 1 -16.726 .186l-.647 -.32l-1.18 -.59v-2.242a3 3 0 0 1 3 -3h2v-1a3 3 0 0 1 3 -3h4zm-2 8a1 1 0 0 0 -1 1a1 1 0 1 0 2 .01c0 -.562 -.448 -1.01 -1 -1.01zm2 -6h-4a1 1 0 0 0 -1 1v1h6v-1a1 1 0 0 0 -1 -1z"}]]],["building-skyscraper",[["path",{"d":"M17.997 4.17a3 3 0 0 1 2.003 2.83v12a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-12a3 3 0 0 1 2.003 -2.83a4 4 0 0 0 3.997 3.83h4a4 4 0 0 0 3.98 -3.597zm-8.987 10.83h-.01a1 1 0 0 0 -.117 1.993l.127 .007a1 1 0 0 0 0 -2m5.99 0h-2a1 1 0 0 0 0 2h2a1 1 0 0 0 0 -2m-5.99 -4h-.01a1 1 0 0 0 -.117 1.993l.127 .007a1 1 0 0 0 0 -2m5.99 0h-2a1 1 0 0 0 0 2h2a1 1 0 0 0 0 -2m-1 -9a2 2 0 1 1 0 4h-4a2 2 0 1 1 0 -4z"}]]],["chart-bar",[["path",{"d":"M9.883 2.207a1.9 1.9 0 0 1 2.087 1.522l.025 .167l.005 .104v7a1 1 0 0 0 .883 .993l.117 .007h6.8a2 2 0 0 1 2 2a1 1 0 0 1 -.026 .226a10 10 0 1 1 -12.27 -11.933l.27 -.067l.11 -.02z"}],["path",{"d":"M14 3.5v5.5a1 1 0 0 0 1 1h5.5a1 1 0 0 0 .943 -1.332a10 10 0 0 0 -6.11 -6.111a1 1 0 0 0 -1.333 .943z"}]]],["presentation",[["path",{"d":"M21 3a1 1 0 0 1 0 2v9a3 3 0 0 1 -3 3h-5v2h2a1 1 0 0 1 0 2h-6a1 1 0 0 1 0 -2h2v-2h-5a3 3 0 0 1 -3 -3v-9a1 1 0 1 1 0 -2zm-4.293 4.293a1 1 0 0 0 -1.414 0l-2.293 2.292l-1.293 -1.292a1 1 0 0 0 -1.414 0l-3 3a1 1 0 0 0 0 1.414l.094 .083a1 1 0 0 0 1.32 -.083l2.293 -2.292l1.293 1.292a1 1 0 0 0 1.414 0l3 -3a1 1 0 0 0 0 -1.414"}]]],["calendar",[["path",{"d":"M16 2a1 1 0 0 1 .993 .883l.007 .117v1h1a3 3 0 0 1 2.995 2.824l.005 .176v12a3 3 0 0 1 -2.824 2.995l-.176 .005h-12a3 3 0 0 1 -2.995 -2.824l-.005 -.176v-12a3 3 0 0 1 2.824 -2.995l.176 -.005h1v-1a1 1 0 0 1 1.993 -.117l.007 .117v1h6v-1a1 1 0 0 1 1 -1zm3 7h-14v9.625c0 .705 .386 1.286 .883 1.366l.117 .009h12c.513 0 .936 -.53 .993 -1.215l.007 -.16v-9.625z"}]]],["mail",[["path",{"d":"M22 7.535v9.465a3 3 0 0 1 -2.824 2.995l-.176 .005h-14a3 3 0 0 1 -2.995 -2.824l-.005 -.176v-9.465l9.445 6.297l.116 .066a1 1 0 0 0 .878 0l.116 -.066l9.445 -6.297z"}],["path",{"d":"M19 4c1.08 0 2.027 .57 2.555 1.427l-9.555 6.37l-9.555 -6.37a2.999 2.999 0 0 1 2.354 -1.42l.201 -.007h14z"}]]],["checklist",[["path",{"d":"M17.997 4.17a3 3 0 0 1 2.003 2.83v12a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-12a3 3 0 0 1 2.003 -2.83a4 4 0 0 0 3.997 3.83h4a4 4 0 0 0 3.98 -3.597zm-3.704 7.123l-3.293 3.292l-1.293 -1.292a1 1 0 1 0 -1.414 1.414l2 2a1 1 0 0 0 1.414 0l4 -4a1 1 0 0 0 -1.414 -1.414m-.293 -9.293a2 2 0 1 1 0 4h-4a2 2 0 1 1 0 -4z"}]]],["notes",[["path",{"d":"M4 5a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v14a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-14zm5 1a1 1 0 0 0 0 2h6a1 1 0 0 0 0 -2h-6zm0 4a1 1 0 0 0 0 2h6a1 1 0 0 0 0 -2h-6zm0 4a1 1 0 0 0 0 2h4a1 1 0 0 0 0 -2h-4z"}]]]]},{"name":"Learning","items":[["school",[["path",{"d":"M19 13.431v2.569c0 2.398 -3.205 4 -7 4s-7 -1.602 -7 -4v-2.569l5.886 2.354a3 3 0 0 0 2.011 .078l.217 -.078zm2 -2.955l-8.629 3.452a1 1 0 0 1 -.742 0l-10 -4c-.839 -.335 -.839 -1.521 0 -1.856l10 -4a1 1 0 0 1 .245 -.064l.126 -.008l.126 .008a1 1 0 0 1 .245 .064l10.032 4.013l.108 .055l.099 .068l.088 .076l.075 .082l.035 .044l.073 .115l.052 .115l.034 .102l.025 .135l.006 .058l.002 6.065a1 1 0 0 1 -2 0z"}]]],["book",[["path",{"d":"M21.5 5.134a1 1 0 0 1 .493 .748l.007 .118v13a1 1 0 0 1 -1.5 .866a8 8 0 0 0 -7.5 -.266v-15.174a10 10 0 0 1 8.5 .708m-10.5 -.707l.001 15.174a8 8 0 0 0 -7.234 .117l-.327 .18l-.103 .044l-.049 .016l-.11 .026l-.061 .01l-.117 .006h-.042l-.11 -.012l-.077 -.014l-.108 -.032l-.126 -.056l-.095 -.056l-.089 -.067l-.06 -.056l-.073 -.082l-.064 -.089l-.022 -.036l-.032 -.06l-.044 -.103l-.016 -.049l-.026 -.11l-.01 -.061l-.004 -.049l-.002 -13.068a1 1 0 0 1 .5 -.866a10 10 0 0 1 8.5 -.707"}]]],["books",[["path",{"d":"M20 20c0 .265 -.11 .519 -.29 .707c-.19 .188 -.44 .293 -.71 .293h-12c-.8 0 -1.56 -.316 -2.12 -.879c-.56 -.563 -.88 -1.325 -.88 -2.121c0 -1.657 1.34 -3 3 -3h13v5z"}],["path",{"d":"M19 3c.27 0 .52 .105 .71 .293c.18 .188 .29 .442 .29 .707v9h-13c-1.13 0 -2.16 .372 -3 1v-8c0 -.796 .32 -1.558 .88 -2.121c.56 -.563 1.32 -.879 2.12 -.879h12zm-10 4c-.27 0 -.52 .105 -.71 .293c-.18 .188 -.29 .442 -.29 .707c0 .265 .11 .519 .29 .707c.19 .188 .44 .293 .71 .293h6c.27 0 .52 -.105 .71 -.293c.18 -.188 .29 -.442 .29 -.707c0 -.265 -.11 -.519 -.29 -.707c-.19 -.188 -.44 -.293 -.71 -.293h-6z"}]]],["certificate",[["path",{"d":"M19.496 13.983l1.966 3.406a1.001 1.001 0 0 1 -.705 1.488l-.113 .011l-.112 -.001l-2.933 -.19l-1.303 2.636a1.001 1.001 0 0 1 -1.608 .26l-.082 -.094l-.072 -.11l-1.968 -3.407a8.994 8.994 0 0 0 6.93 -3.999z"}],["path",{"d":"M11.43 17.982l-1.966 3.408a1.001 1.001 0 0 1 -1.622 .157l-.076 -.1l-.064 -.114l-1.304 -2.635l-2.931 .19a1.001 1.001 0 0 1 -1.022 -1.29l.04 -.107l.05 -.1l1.968 -3.409a8.994 8.994 0 0 0 6.927 4.001z"}],["path",{"d":"M12 2l.24 .004a7 7 0 0 1 6.76 6.996l-.003 .193l-.007 .192l-.018 .245l-.026 .242l-.024 .178a6.985 6.985 0 0 1 -.317 1.268l-.116 .308l-.153 .348a7.001 7.001 0 0 1 -12.688 -.028l-.13 -.297l-.052 -.133l-.08 -.217l-.095 -.294a6.96 6.96 0 0 1 -.093 -.344l-.06 -.271l-.049 -.271l-.02 -.139l-.039 -.323l-.024 -.365l-.006 -.292a7 7 0 0 1 6.76 -6.996l.24 -.004z"}]]],["brain",[["path",{"d":"M10 2a3 3 0 0 1 2.995 2.824l.005 .176v1h3a2 2 0 0 1 1.995 1.85l.005 .15v3h1a3 3 0 0 1 .176 5.995l-.176 .005h-1v3a2 2 0 0 1 -1.85 1.995l-.15 .005h-3a2 2 0 0 1 -1.995 -1.85l-.005 -.15v-1a1 1 0 0 0 -1.993 -.117l-.007 .117v1a2 2 0 0 1 -1.85 1.995l-.15 .005h-3a2 2 0 0 1 -1.995 -1.85l-.005 -.15v-3a2 2 0 0 1 1.85 -1.995l.15 -.005h1a1 1 0 0 0 .117 -1.993l-.117 -.007h-1a2 2 0 0 1 -1.995 -1.85l-.005 -.15v-3a2 2 0 0 1 1.85 -1.995l.15 -.005h3v-1a3 3 0 0 1 3 -3z"}]]],["bulb",[["path",{"d":"M4 11a1 1 0 0 1 .117 1.993l-.117 .007h-1a1 1 0 0 1 -.117 -1.993l.117 -.007h1z"}],["path",{"d":"M12 2a1 1 0 0 1 .993 .883l.007 .117v1a1 1 0 0 1 -1.993 .117l-.007 -.117v-1a1 1 0 0 1 1 -1z"}],["path",{"d":"M21 11a1 1 0 0 1 .117 1.993l-.117 .007h-1a1 1 0 0 1 -.117 -1.993l.117 -.007h1z"}],["path",{"d":"M4.893 4.893a1 1 0 0 1 1.32 -.083l.094 .083l.7 .7a1 1 0 0 1 -1.32 1.497l-.094 -.083l-.7 -.7a1 1 0 0 1 0 -1.414z"}],["path",{"d":"M17.693 4.893a1 1 0 0 1 1.497 1.32l-.083 .094l-.7 .7a1 1 0 0 1 -1.497 -1.32l.083 -.094l.7 -.7z"}],["path",{"d":"M14 18a1 1 0 0 1 1 1a3 3 0 0 1 -6 0a1 1 0 0 1 .883 -.993l.117 -.007h4z"}],["path",{"d":"M12 6a6 6 0 0 1 3.6 10.8a1 1 0 0 1 -.471 .192l-.129 .008h-6a1 1 0 0 1 -.6 -.2a6 6 0 0 1 3.6 -10.8z"}]]],["atom",[["path",{"d":"M12 8a4 4 0 1 1 -3.995 4.2l-.005 -.2l.005 -.2a4 4 0 0 1 3.995 -3.8z"}],["path",{"d":"M12 20a1 1 0 0 1 .993 .883l.007 .127a1 1 0 0 1 -1.993 .117l-.007 -.127a1 1 0 0 1 1 -1z"}],["path",{"d":"M3 8a1 1 0 0 1 .993 .883l.007 .127a1 1 0 0 1 -1.993 .117l-.007 -.127a1 1 0 0 1 1 -1z"}],["path",{"d":"M21 8a1 1 0 0 1 .993 .883l.007 .127a1 1 0 0 1 -1.993 .117l-.007 -.127a1 1 0 0 1 1 -1z"}],["path",{"d":"M2.89 12.006a1 1 0 0 1 1.104 .884a8 8 0 0 0 4.444 6.311a1 1 0 1 1 -.876 1.799a10 10 0 0 1 -5.556 -7.89a1 1 0 0 1 .884 -1.103z"}],["path",{"d":"M20.993 12l.117 .006a1 1 0 0 1 .884 1.104a10 10 0 0 1 -5.556 7.889a1 1 0 1 1 -.876 -1.798a8 8 0 0 0 4.444 -6.31a1 1 0 0 1 .987 -.891z"}],["path",{"d":"M5.567 4.226a10 10 0 0 1 12.666 0a1 1 0 1 1 -1.266 1.548a8 8 0 0 0 -10.134 0a1 1 0 1 1 -1.266 -1.548z"}]]],["flask",[["path",{"d":"M15 2a1 1 0 0 1 0 2v4.826l3.932 10.814l.034 .077a1.7 1.7 0 0 1 -.002 1.193l-.07 .162a1.7 1.7 0 0 1 -1.213 .911l-.181 .017h-11l-.181 -.017a1.7 1.7 0 0 1 -1.285 -2.266l.039 -.09l3.927 -10.804v-4.823a1 1 0 1 1 0 -2h6zm-2 2h-2v4h2v-4z"}]]]]},{"name":"Creative","items":[["palette",[["path",{"d":"M12 2c5.498 0 10 4.002 10 9c0 1.351 -.6 2.64 -1.654 3.576c-1.03 .914 -2.412 1.424 -3.846 1.424h-2.516a1 1 0 0 0 -.5 1.875a1 1 0 0 1 .194 .14a2.3 2.3 0 0 1 -1.597 3.99l-.156 -.009l.068 .004l-.273 -.004c-5.3 -.146 -9.57 -4.416 -9.716 -9.716l-.004 -.28c0 -5.523 4.477 -10 10 -10m-3.5 6.5a2 2 0 0 0 -1)SATURN"
+@@ -2765,7 +2794,7 @@ setup();
+ )SATURN";
+ 
+ // spaces.html (3940 bytes)
+-inline constexpr char kFile7[] =
++inline constexpr char kFile9[] =
+     R"SATURN(<!doctype html>
+ <html lang="en">
+ <head>
+@@ -2855,7 +2884,7 @@ inline constexpr char kFile7[] =
+ )SATURN";
+ 
+ // spaces.css (4567 bytes)
+-inline constexpr char kFile8[] =
++inline constexpr char kFile10[] =
+     R"SATURN(/* Edit Spaces (spaces.html, Figma 4188:14029), over space.css. */
+ 
+ body.overview {
+@@ -3104,7 +3133,7 @@ html:has(.floating) {
+ )SATURN";
+ 
+ // spaces.js (15004 bytes)
+-inline constexpr char kFile9[] =
++inline constexpr char kFile11[] =
+     R"SATURN(// Edit Spaces (chrome://start/spaces.html), shown by
+ // saturn_spaces_overview.cc over the window: every space as a card, which
+ // can be dragged into a new order, edited (the space's own menu), renamed or
+@@ -3538,7 +3567,7 @@ setupOverview();
+ )SATURN";
+ 
+ // dropdown.svg (314 bytes)
+-inline constexpr char kFile10[] =
++inline constexpr char kFile12[] =
+     R"SATURN(<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <path d="M8 10L12 14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+ <path d="M16 10L12 14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+@@ -3546,7 +3575,7 @@ inline constexpr char kFile10[] =
+ )SATURN";
+ 
+ // menu_check.svg (390 bytes)
+-inline constexpr char kFile11[] =
++inline constexpr char kFile13[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g clip-path="url(#clip0_4175_4818)">
+ <path d="M4.1665 10.0007L8.33317 14.1673L16.6665 5.83398" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+@@ -3560,7 +3589,7 @@ inline constexpr char kFile11[] =
+ )SATURN";
+ 
+ // menu_choose_icon.svg (1000 bytes)
+-inline constexpr char kFile12[] =
++inline constexpr char kFile14[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <path d="M7.5 10H12.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+ <path d="M10 7.5V12.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+@@ -3569,7 +3598,7 @@ inline constexpr char kFile12[] =
+ )SATURN";
+ 
+ // new_space.svg (979 bytes)
+-inline constexpr char kFile13[] =
++inline constexpr char kFile15[] =
+     R"SATURN(<svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <path d="M30 40H50" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+ <path d="M40 30V50" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+@@ -3578,7 +3607,7 @@ inline constexpr char kFile13[] =
+ )SATURN";
+ 
+ // spaces_drag.svg (1283 bytes)
+-inline constexpr char kFile14[] =
++inline constexpr char kFile16[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g id="Frame" opacity="0.5" clip-path="url(#clip0_0_14)">
+ <g id="Vector">
+@@ -3601,7 +3630,7 @@ inline constexpr char kFile14[] =
+ )SATURN";
+ 
+ // spaces_edit.svg (1201 bytes)
+-inline constexpr char kFile15[] =
++inline constexpr char kFile17[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g id="Frame" opacity="0.5" clip-path="url(#clip0_0_9)">
+ <g id="Vector">
+@@ -3619,7 +3648,7 @@ inline constexpr char kFile15[] =
+ )SATURN";
+ 
+ // spaces_more.svg (1705 bytes)
+-inline constexpr char kFile16[] =
++inline constexpr char kFile18[] =
+     R"SATURN(<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g id="Frame" opacity="0.5" clip-path="url(#clip0_0_4)">
+ <g id="Vector">
+@@ -3637,7 +3666,7 @@ inline constexpr char kFile16[] =
+ )SATURN";
+ 
+ // spaces_plus.svg (397 bytes)
+-inline constexpr char kFile17[] =
++inline constexpr char kFile19[] =
+     R"SATURN(<svg width="82" height="84" viewBox="0 0 82 84" fill="none" xmlns="http://www.w3.org/2000/svg">
+ <g id="Frame 193">
+ <path id="Vector" d="M24 42H58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="white" stroke-opacity="0.4"/>
+@@ -3647,7 +3676,7 @@ inline constexpr char kFile17[] =
+ )SATURN";
+ 
+ // ui_copy_plus.svg (684 bytes)
+-inline constexpr char kFile18[] =
++inline constexpr char kFile20[] =
+     R"SATURN(<svg
+   xmlns="http://www.w3.org/2000/svg"
+   width="24"
+@@ -3669,7 +3698,7 @@ inline constexpr char kFile18[] =
+ </svg>)SATURN";
+ 
+ // ui_moon_stars.svg (532 bytes)
+-inline constexpr char kFile19[] =
++inline constexpr char kFile21[] =
+     R"SATURN(<svg
+   xmlns="http://www.w3.org/2000/svg"
+   width="24"
+@@ -3689,7 +3718,7 @@ inline constexpr char kFile19[] =
+ </svg>)SATURN";
+ 
+ // ui_search.svg (407 bytes)
+-inline constexpr char kFile20[] =
++inline constexpr char kFile22[] =
+     R"SATURN(<svg
+   xmlns="http://www.w3.org/2000/svg"
+   width="24"
+@@ -3708,7 +3737,7 @@ inline constexpr char kFile20[] =
+ </svg>)SATURN";
+ 
+ // ui_sun.svg (480 bytes)
+-inline constexpr char kFile21[] =
++inline constexpr char kFile23[] =
+     R"SATURN(<svg
+   xmlns="http://www.w3.org/2000/svg"
+   width="24"
+@@ -3734,25 +3763,27 @@ inline constexpr File kFiles[] = {
+     {"start.html", {kFile0, sizeof(kFile0) - 1}},
+     {"start.css", {kFile1, sizeof(kFile1) - 1}},
+     {"start.js", {kFile2, sizeof(kFile2) - 1}},
+-    {"search.svg", {kFile3, sizeof(kFile3) - 1}},
+-    {"space.html", {kFile4, sizeof(kFile4) - 1}},
+-    {"space.css", {kFile5, sizeof(kFile5) - 1}},
+-    {"space.js", {kFile6, sizeof(kFile6) - 1}},
+-    {"spaces.html", {kFile7, sizeof(kFile7) - 1}},
+-    {"spaces.css", {kFile8, sizeof(kFile8) - 1}},
+-    {"spaces.js", {kFile9, sizeof(kFile9) - 1}},
+-    {"dropdown.svg", {kFile10, sizeof(kFile10) - 1}},
+-    {"menu_check.svg", {kFile11, sizeof(kFile11) - 1}},
+-    {"menu_choose_icon.svg", {kFile12, sizeof(kFile12) - 1}},
+-    {"new_space.svg", {kFile13, sizeof(kFile13) - 1}},
+-    {"spaces_drag.svg", {kFile14, sizeof(kFile14) - 1}},
+-    {"spaces_edit.svg", {kFile15, sizeof(kFile15) - 1}},
+-    {"spaces_more.svg", {kFile16, sizeof(kFile16) - 1}},
+-    {"spaces_plus.svg", {kFile17, sizeof(kFile17) - 1}},
+-    {"ui_copy_plus.svg", {kFile18, sizeof(kFile18) - 1}},
+-    {"ui_moon_stars.svg", {kFile19, sizeof(kFile19) - 1}},
+-    {"ui_search.svg", {kFile20, sizeof(kFile20) - 1}},
+-    {"ui_sun.svg", {kFile21, sizeof(kFile21) - 1}},
++    {"blank.html", {kFile3, sizeof(kFile3) - 1}},
++    {"blank.css", {kFile4, sizeof(kFile4) - 1}},
++    {"search.svg", {kFile5, sizeof(kFile5) - 1}},
++    {"space.html", {kFile6, sizeof(kFile6) - 1}},
++    {"space.css", {kFile7, sizeof(kFile7) - 1}},
++    {"space.js", {kFile8, sizeof(kFile8) - 1}},
++    {"spaces.html", {kFile9, sizeof(kFile9) - 1}},
++    {"spaces.css", {kFile10, sizeof(kFile10) - 1}},
++    {"spaces.js", {kFile11, sizeof(kFile11) - 1}},
++    {"dropdown.svg", {kFile12, sizeof(kFile12) - 1}},
++    {"menu_check.svg", {kFile13, sizeof(kFile13) - 1}},
++    {"menu_choose_icon.svg", {kFile14, sizeof(kFile14) - 1}},
++    {"new_space.svg", {kFile15, sizeof(kFile15) - 1}},
++    {"spaces_drag.svg", {kFile16, sizeof(kFile16) - 1}},
++    {"spaces_edit.svg", {kFile17, sizeof(kFile17) - 1}},
++    {"spaces_more.svg", {kFile18, sizeof(kFile18) - 1}},
++    {"spaces_plus.svg", {kFile19, sizeof(kFile19) - 1}},
++    {"ui_copy_plus.svg", {kFile20, sizeof(kFile20) - 1}},
++    {"ui_moon_stars.svg", {kFile21, sizeof(kFile21) - 1}},
++    {"ui_search.svg", {kFile22, sizeof(kFile22) - 1}},
++    {"ui_sun.svg", {kFile23, sizeof(kFile23) - 1}},
+ };
+ 
+ }  // namespace saturn_start
+diff --git a/chrome/browser/ui/webui/settings/saturn_settings_handler.cc b/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
+index 80c4cda..59f3439 100644
+--- a/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
++++ b/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
+@@ -12,18 +12,51 @@
+ #include "base/functional/bind.h"
+ #include "base/memory/ref_counted_memory.h"
+ #include "base/strings/escape.h"
++#include "base/json/json_reader.h"
++#include "base/path_service.h"
++#include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "base/task/thread_pool.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "components/tabs/public/tab_interface.h"
+ #include "chrome/browser/ui/tabs/saturn_emoji.h"
++#include "chrome/browser/ui/tabs/saturn_store.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/saturn_spaces_overview.h"
++#include "components/version_info/version_info.h"
++#include "content/public/browser/storage_partition.h"
++#include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_data_source.h"
++#include "net/traffic_annotation/network_traffic_annotation.h"
++#include "services/network/public/cpp/resource_request.h"
++#include "services/network/public/cpp/simple_url_loader.h"
++#include "services/network/public/mojom/url_response_head.mojom.h"
+ 
+ namespace settings {
+ 
+ namespace {
+ 
+ constexpr char kFontPrefix[] = "saturn-emoji/";
++constexpr char kInterPrefix[] = "saturn-fonts/";
++
++// Saturn's releases (Settings > General > Check for updates).
++constexpr char kReleasesUrl[] =
++    "https://api.github.com/repos/ignite114/saturnbrowser/releases/latest";
+ 
+ base::FilePath FontPath(const std::string& path) {
++  // Inter, shipped next to the browser (see gfx::InitializeFonts()).
++  if (path.starts_with(kInterPrefix)) {
++    const std::string name = path.substr(std::string_view(kInterPrefix).size());
++    base::FilePath dir;
++    if ((name == "Inter-Regular.ttf" || name == "Inter-Medium.ttf" ||
++         name == "Inter-SemiBold.ttf" || name == "Inter-Bold.ttf") &&
++        base::PathService::Get(base::DIR_MODULE, &dir)) {
++      return dir.AppendASCII("saturn_fonts").AppendASCII(name);
++    }
++    return base::FilePath();
++  }
+   if (!path.starts_with(kFontPrefix) || !path.ends_with(".ttf")) {
+     return base::FilePath();
+   }
+@@ -91,10 +124,154 @@ void SaturnSettingsHandler::RegisterMessages() {
+       "saturnRemoveEmojiSet",
+       base::BindRepeating(&SaturnSettingsHandler::HandleRemoveEmojiSet,
+                           base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "saturnGetGeneralInfo",
++      base::BindRepeating(&SaturnSettingsHandler::HandleGetGeneralInfo,
++                          base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "saturnGetProfiles",
++      base::BindRepeating(&SaturnSettingsHandler::HandleGetProfiles,
++                          base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "saturnEditSpaces",
++      base::BindRepeating(&SaturnSettingsHandler::HandleEditSpaces,
++                          base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "saturnCheckForUpdates",
++      base::BindRepeating(&SaturnSettingsHandler::HandleCheckForUpdates,
++                          base::Unretained(this)));
+ }
+ 
+ void SaturnSettingsHandler::OnJavascriptDisallowed() {
+   weak_factory_.InvalidateWeakPtrs();
++  release_loader_.reset();
++}
++
++// [callbackId] -> {profiles, spaces, favorites, pinned, version}
++void SaturnSettingsHandler::HandleGetGeneralInfo(const base::ListValue& args) {
++  AllowJavascript();
++  const saturn::Store& store = saturn::Store::Get();
++  size_t favorites = 0;
++  size_t pinned = 0;
++  for (const saturn::Space& space : store.spaces()) {
++    favorites += space.favorites.size();
++    pinned += space.pinned.size();
++  }
++  ResolveJavascriptCallback(
++      args[0],
++      base::DictValue()
++          .Set("profiles", static_cast<int>(store.login_profiles().size()))
++          .Set("spaces", static_cast<int>(store.spaces().size()))
++          .Set("favorites", static_cast<int>(favorites))
++          .Set("pinned", static_cast<int>(pinned))
++          .Set("version", std::string(version_info::GetVersionNumber())));
++}
++
++// [callbackId] -> [{name, spaces: [{name, favorites, pinned}]}]: each Saturn
++// profile (a set of logins) and the spaces that use it.
++void SaturnSettingsHandler::HandleGetProfiles(const base::ListValue& args) {
++  AllowJavascript();
++  const saturn::Store& store = saturn::Store::Get();
++  base::ListValue list;
++  for (const saturn::LoginProfile& login : store.login_profiles()) {
++    base::ListValue spaces;
++    for (const saturn::Space& space : store.spaces()) {
++      if (space.partition == login.partition) {
++        spaces.Append(
++            base::DictValue()
++                .Set("name", space.name)
++                .Set("favorites", static_cast<int>(space.favorites.size()))
++                .Set("pinned", static_cast<int>(space.pinned.size())));
++      }
++    }
++    list.Append(base::DictValue()
++                    .Set("name", login.name)
++                    .Set("spaces", std::move(spaces)));
++  }
++  ResolveJavascriptCallback(args[0], list);
++}
++
++// Opens Edit Spaces over this settings tab's window.
++void SaturnSettingsHandler::HandleEditSpaces(const base::ListValue& args) {
++  tabs::TabInterface* const tab =
++      tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++  BrowserWindowInterface* const browser =
++      tab ? tab->GetBrowserWindowInterface() : nullptr;
++  if (BrowserView* view =
++          browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr) {
++    ShowSaturnSpacesOverview(view);
++  }
++}
++
++// [callbackId] -> {version, latest, url, upToDate, error}: the newest
++// GitHub release of Saturn.
++void SaturnSettingsHandler::HandleCheckForUpdates(const base::ListValue& args) {
++  AllowJavascript();
++  auto request = std::make_unique<network::ResourceRequest>();
++  request->url = GURL(kReleasesUrl);
++  request->credentials_mode = network::mojom::CredentialsMode::kOmit;
++  request->headers.SetHeader("Accept", "application/vnd.github+json");
++  const net::NetworkTrafficAnnotationTag annotation =
++      net::DefineNetworkTrafficAnnotation("saturn_update_check", R"(
++        semantics {
++          sender: "Saturn settings"
++          description: "Looks up the newest Saturn release on GitHub."
++          trigger: "The user clicks Check for updates in Settings."
++          data: "None."
++          destination: OTHER
++        }
++        policy {
++          cookies_allowed: NO
++          setting: "Only sent when the user clicks Check for updates."
++        })");
++  release_loader_ =
++      network::SimpleURLLoader::Create(std::move(request), annotation);
++  release_loader_->SetRetryOptions(
++      1, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE);
++  release_loader_->DownloadToString(
++      Profile::FromWebUI(web_ui())
++          ->GetDefaultStoragePartition()
++          ->GetURLLoaderFactoryForBrowserProcess()
++          .get(),
++      base::BindOnce(&SaturnSettingsHandler::OnReleaseFetched,
++                     weak_factory_.GetWeakPtr(), args[0].Clone()),
++      256 * 1024);
++}
++
++void SaturnSettingsHandler::OnReleaseFetched(base::Value callback_id,
++                                             std::optional<std::string> body) {
++  const int status = release_loader_ && release_loader_->ResponseInfo() &&
++                             release_loader_->ResponseInfo()->headers
++                         ? release_loader_->ResponseInfo()
++                               ->headers->response_code()
++                         : 0;
++  release_loader_.reset();
++  const std::string version(version_info::GetVersionNumber());
++  base::DictValue result;
++  result.Set("version", version);
++  std::optional<base::Value> json;
++  if (body) {
++    json = base::JSONReader::Read(*body, base::JSON_PARSE_RFC);
++  }
++  const base::DictValue* release = json ? json->GetIfDict() : nullptr;
++  const std::string* tag = release ? release->FindString("tag_name") : nullptr;
++  if (!tag) {
++    result.Set("error", status == 404 ? "No releases published yet"
++                                      : "Couldn't reach GitHub");
++    ResolveJavascriptCallback(callback_id, result);
++    return;
++  }
++  std::string latest = *tag;
++  if (latest.starts_with("v")) {
++    latest.erase(0, 1);
++  }
++  const std::string* url = release->FindString("html_url");
++  // Release tags are the Chromium version plus Saturn's revision
++  // ("157.0.8103.38-1").
++  result.Set("latest", latest);
++  result.Set("url", url ? *url : std::string());
++  result.Set("upToDate", latest == version || latest.starts_with(version));
++  ResolveJavascriptCallback(callback_id, result);
+ }
+ 
+ void SaturnSettingsHandler::Resolve(base::Value callback_id,
+diff --git a/chrome/browser/ui/webui/settings/saturn_settings_handler.h b/chrome/browser/ui/webui/settings/saturn_settings_handler.h
+index 782e2a6..4bbd094 100644
+--- a/chrome/browser/ui/webui/settings/saturn_settings_handler.h
++++ b/chrome/browser/ui/webui/settings/saturn_settings_handler.h
+@@ -5,6 +5,10 @@
+ #ifndef CHROME_BROWSER_UI_WEBUI_SETTINGS_SATURN_SETTINGS_HANDLER_H_
+ #define CHROME_BROWSER_UI_WEBUI_SETTINGS_SATURN_SETTINGS_HANDLER_H_
+ 
++#include <memory>
++#include <optional>
++#include <string>
++
+ #include "base/memory/weak_ptr.h"
+ #include "base/values.h"
+ #include "chrome/browser/ui/webui/settings/settings_page_ui_handler.h"
+@@ -13,10 +17,15 @@ namespace content {
+ class WebUIDataSource;
+ }
+ 
++namespace network {
++class SimpleURLLoader;
++}
++
+ namespace settings {
+ 
+-// chrome://settings/saturn: lists, adds and removes emoji sets (the chosen
+-// one is the "saturn.emoji_set" pref).
++// Saturn's settings pages: emoji sets (Appearance; the chosen one is the
++// "saturn.emoji_set" pref), General (local data, version, update check) and
++// Profiles and spaces.
+ class SaturnSettingsHandler : public SettingsPageUIHandler {
+  public:
+   SaturnSettingsHandler();
+@@ -24,7 +33,8 @@ class SaturnSettingsHandler : public SettingsPageUIHandler {
+   SaturnSettingsHandler& operator=(const SaturnSettingsHandler&) = delete;
+   ~SaturnSettingsHandler() override;
+ 
+-  // Serves "saturn-emoji/<id>.ttf" (each set's font, for its preview).
++  // Serves "saturn-emoji/<id>.ttf" (each set's font, for its preview) and
++  // "saturn-fonts/Inter-*.ttf" (the settings page's font).
+   static void AddEmojiFonts(content::WebUIDataSource* source);
+ 
+   // SettingsPageUIHandler:
+@@ -36,9 +46,16 @@ class SaturnSettingsHandler : public SettingsPageUIHandler {
+   void HandleGetEmojiSets(const base::ListValue& args);
+   void HandleAddEmojiSet(const base::ListValue& args);
+   void HandleRemoveEmojiSet(const base::ListValue& args);
++  void HandleGetGeneralInfo(const base::ListValue& args);
++  void HandleGetProfiles(const base::ListValue& args);
++  void HandleEditSpaces(const base::ListValue& args);
++  void HandleCheckForUpdates(const base::ListValue& args);
++  void OnReleaseFetched(base::Value callback_id,
++                        std::optional<std::string> body);
+ 
+   void Resolve(base::Value callback_id, base::Value result);
+ 
++  std::unique_ptr<network::SimpleURLLoader> release_loader_;
+   base::WeakPtrFactory<SaturnSettingsHandler> weak_factory_{this};
+ };
+ 
+diff --git a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css
+index 81d33bf..2bd1185 100644
+--- a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css
++++ b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css
+@@ -27,9 +27,10 @@
+   --cr-toggle-unchecked-ripple-color: var(
+       --cr-active-neutral-on-subtle-background-color);
+   --cr-toggle-bar-border-color: var(--cr-toggle-unchecked-button-color);
+-  --cr-toggle-bar-border: 1px solid var(--cr-toggle-bar-border-color);
+-  --cr-toggle-bar-width: 26px;
+-  --cr-toggle-knob-diameter: 8px;
++  /* Saturn: Figma toggles, 44x26 with a 20px white knob and no border. */
++  --cr-toggle-bar-border: none;
++  --cr-toggle-bar-width: 44px;
++  --cr-toggle-knob-diameter: 20px;
+   -webkit-tap-highlight-color: transparent;
+   cursor: pointer;
+   display: block;
+@@ -53,16 +54,16 @@
+ }
+ 
+ :host(:active) {
+-  --cr-toggle-knob-diameter: 10px;
++  --cr-toggle-knob-diameter: 20px;
+ }
+ 
+ :host([checked]) {
+   --cr-toggle-bar-border-color: var(--cr-toggle-checked-bar-color);
+-  --cr-toggle-knob-diameter: 12px;
++  --cr-toggle-knob-diameter: 20px;
+ }
+ 
+ :host([checked]:active) {
+-  --cr-toggle-knob-diameter: 14px;
++  --cr-toggle-knob-diameter: 20px;
+ }
+ 
+ :host([disabled]) {
+@@ -71,13 +72,13 @@
+           var(--cr-fallback-color-disabled-background));
+   --cr-toggle-checked-button-color:
+       var(--color-toggle-button-thumb-on-disabled, var(--cr-fallback-color-surface));
+-  --cr-toggle-unchecked-bar-color: transparent;
++  --cr-toggle-unchecked-bar-color: var(--color-toggle-button-track-off);
+   --cr-toggle-unchecked-button-color:
+       var(--color-toggle-button-thumb-off-disabled,
+           var(--cr-fallback-color-disabled-foreground));
+   --cr-toggle-bar-border-color: var(--cr-toggle-unchecked-button-color);
+   cursor: initial;
+-  opacity: 1;
++  opacity: 0.5;
+   pointer-events: none;
+ }
+ 
+@@ -91,7 +92,7 @@
+   border-radius: 50px;
+   box-sizing: border-box;
+   display: block;
+-  height: 16px;
++  height: 26px;
+   left: 3px;
+   opacity: 1;
+   position: initial;
+@@ -114,7 +115,7 @@
+ #knob {
+   /* Distance between knob center to the edge of the control is the same
+      for both checked and unchecked. */
+-  --cr-toggle-knob-center-edge-distance_: 8px;
++  --cr-toggle-knob-center-edge-distance_: 13px;
+ 
+   /* Direction for on/off states
+       - +1 means 'off' to the left, 'on' to the right, used in LTR.
+@@ -174,7 +175,8 @@
+ }
+ 
+ :host(:hover) #knob::before {
+-  background-color: var(--cr-hover-on-subtle-background-color);
++  /* Saturn: no hover halo. */
++  background-color: transparent;
+   border-radius: 50%;
+   content: '';
+   height: var(--cr-toggle-ripple-diameter);

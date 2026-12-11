@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Saturn <saturn@localhost>
 Date: Wed, 11 Nov 2026 01:45:58 +0500
-Subject: [PATCH 12/14] Saturn: start page, Saturn menu (Pinned list), empty
+Subject: [PATCH 12/15] Saturn: start page, Saturn menu (Pinned list), empty
  favourites slot while dragging
 
 - saturn://start: see-through start page (50% black) with a search box and

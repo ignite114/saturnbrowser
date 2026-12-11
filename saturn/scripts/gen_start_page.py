@@ -53,6 +53,8 @@ files = [
     ('start.html', read('start.html')),
     ('start.css', read('start.css')),
     ('start.js', start_js),
+    ('blank.html', read('blank.html')),
+    ('blank.css', read('blank.css')),
     ('search.svg', read('search.svg')),
     ('space.html', read('space.html')),
     ('space.css', read('space.css')),
