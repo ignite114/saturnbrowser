@@ -19,6 +19,7 @@ source lives in the ungoogled checkout.
 | `saturn\dev.gn` | GN args for `out\Dev` |
 | `dev-build.cmd` | incremental dev build → `build-dev.log` |
 | `build-saturn.cmd` | full release build from a fresh ungoogled tag → `build-release.log` |
+| `release-build.cmd` | release build (`chrome`, `mini_installer`) in the main tree's `out\Default` from the current patches → `build-release.log` |
 | `watch-build.ps1` | progress meter: `watch-build.ps1 -Log build-dev.log` |
 
 ## Daily work (dev build)
