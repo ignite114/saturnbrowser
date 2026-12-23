@@ -143,7 +143,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../ui/webui/saturn_start/saturn_start_page.h | 1245 +---------------
  .../ui/webui/settings/import_data_handler.cc  |   61 +
  .../ui/webui/settings/import_data_handler.h   |    5 +
- .../webui/settings/saturn_settings_handler.cc |  114 ++
+ .../webui/settings/saturn_settings_handler.cc |  128 +-
  .../webui/settings/saturn_settings_handler.h  |    4 +
  .../installer/mini_installer/chrome.release   |    2 +
  .../template_url_prepopulate_data.cc          |    1 +
@@ -167,7 +167,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../resources/cr_elements/md_select_lit.css   |   87 +-
  ui/webui/resources/images/arrow_right.svg     |    2 +-
  ui/webui/resources/images/arrow_right_old.svg |    2 +-
- 150 files changed, 7066 insertions(+), 4814 deletions(-)
+ 150 files changed, 7076 insertions(+), 4818 deletions(-)
  create mode 100644 chrome/app/saturn_extensions/LICENSE-chromium-web-store.txt
  create mode 100644 chrome/app/saturn_extensions/LICENSE-ublock-origin.txt
  create mode 100644 chrome/app/saturn_extensions/chromium-web-store.crx
@@ -99022,7 +99022,7 @@ index 89cd5ef..ea6cec5 100644
  
    scoped_refptr<ui::SelectFileDialog> select_file_dialog_;
 diff --git a/chrome/browser/ui/webui/settings/saturn_settings_handler.cc b/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
-index 59f3439..288e6f0 100644
+index 59f3439..c654f1f 100644
 --- a/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
 +++ b/chrome/browser/ui/webui/settings/saturn_settings_handler.cc
 @@ -4,6 +4,13 @@
@@ -99051,6 +99051,15 @@ index 59f3439..288e6f0 100644
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/frame/saturn_spaces_overview.h"
  #include "components/version_info/version_info.h"
+@@ -43,7 +55,7 @@ constexpr char kInterPrefix[] = "saturn-fonts/";
+ 
+ // Saturn's releases (Settings > General > Check for updates).
+ constexpr char kReleasesUrl[] =
+-    "https://api.github.com/repos/ignite114/saturnbrowser/releases/latest";
++    "https://api.github.com/repos/ignite114/saturnbrowser/releases?per_page=1";
+ 
+ base::FilePath FontPath(const std::string& path) {
+   // Inter, shipped next to the browser (see gfx::InitializeFonts()).
 @@ -132,6 +144,22 @@ void SaturnSettingsHandler::RegisterMessages() {
        "saturnGetProfiles",
        base::BindRepeating(&SaturnSettingsHandler::HandleGetProfiles,
@@ -99178,6 +99187,27 @@ index 59f3439..288e6f0 100644
  // Opens Edit Spaces over this settings tab's window.
  void SaturnSettingsHandler::HandleEditSpaces(const base::ListValue& args) {
    tabs::TabInterface* const tab =
+@@ -253,11 +367,17 @@ void SaturnSettingsHandler::OnReleaseFetched(base::Value callback_id,
+   if (body) {
+     json = base::JSONReader::Read(*body, base::JSON_PARSE_RFC);
+   }
+-  const base::DictValue* release = json ? json->GetIfDict() : nullptr;
++  // The newest release, pre-releases (betas) included ("/releases/latest"
++  // skips them).
++  const base::DictValue* release = nullptr;
++  if (json && json->is_list() && !json->GetList().empty()) {
++    release = json->GetList().front().GetIfDict();
++  }
+   const std::string* tag = release ? release->FindString("tag_name") : nullptr;
+   if (!tag) {
+-    result.Set("error", status == 404 ? "No releases published yet"
+-                                      : "Couldn't reach GitHub");
++    result.Set("error", status == 200 || status == 404
++                            ? "No releases published yet"
++                            : "Couldn't reach GitHub");
+     ResolveJavascriptCallback(callback_id, result);
+     return;
+   }
 diff --git a/chrome/browser/ui/webui/settings/saturn_settings_handler.h b/chrome/browser/ui/webui/settings/saturn_settings_handler.h
 index 4bbd094..7a11a56 100644
 --- a/chrome/browser/ui/webui/settings/saturn_settings_handler.h
