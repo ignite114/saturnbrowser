@@ -235,6 +235,28 @@ Commit `saturn_dev` afterwards.
    open tabs, history and search with inline fill-in. Ctrl+Z undoes the last
    10 tab actions (`saturn_undo`). Settings page groundwork
    (`saturn_settings_handler`, `settings/saturn_page`).
+15. **0015 settings page, New tab choice, blank page** – `saturn://settings`
+   with Saturn's sidebar (search, a "Saturn" group, one shared "Profile
+   settings" group, Extensions and Flags links), General (default browser
+   banner, data, new tab, page scale, PiP, spell check, version and GitHub
+   update check, background) and Profiles and spaces pages; Inter and the
+   Saturn palette in `settings_vars.css`. New tab can open the command bar,
+   the start page or `chrome://start/blank.html` (see-through, 20% tint;
+   `saturn.new_tab` local-state pref).
+16. **0016 hidden/minimized sidebar, top bar modes, beta 1 defaults** –
+   Ctrl+S / the toggle hide the sidebar (`saturn_sidebar_mode`: hovering the
+   left edge slides it back, the page is clipped, not resized); the minimized
+   58px sidebar (favorites and pinned folded behind a star and a pin,
+   `saturn.minimized_fold`; space button; centered tabs with close on hover);
+   Appearance > Top bar Default / Hidden / Expanded (`saturn.top_bar`; 46x40
+   window buttons, revealed from the top-right corner when hidden); minimum
+   window 1030x710; settings, password manager and menu restyles; emoji sets
+   Windows, Fluent Flat (default) and Noto. Beta 1: `saturn/extensions`
+   (Chromium Web Store, uBlock Origin; credits in its README) are installed
+   into each new profile, Google is the default search engine, imported
+   bookmarks become pinned tabs (optionally in an "Imported" folder), deleting
+   a Saturn profile clears its storage partition, and the installer now ships
+   `saturn_fonts\emoji` and `saturn_extensions`.
 
 ## Monthly update (release build)
 

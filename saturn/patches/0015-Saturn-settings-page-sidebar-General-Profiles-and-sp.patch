@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Saturn <saturn@localhost>
 Date: Fri, 11 Dec 2026 12:11:42 +0500
-Subject: [PATCH 15/15] Saturn: settings page (sidebar, General, Profiles and
+Subject: [PATCH 15/16] Saturn: settings page (sidebar, General, Profiles and
  spaces), New tab choice
 
 - Settings sidebar from Figma: search box, Saturn group (General,

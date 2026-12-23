@@ -1,10 +1,12 @@
-"""Writes the settings page's Tabler icon set (cr-iconset "saturn").
+"""Writes the Tabler icon set (cr-iconset "saturn") for settings and the
+password manager.
 
   python saturn/scripts/gen_settings_icons.py [chromium src dir]
 
 Reads saturn/tabler-icons/<name>.svg (and the Saturn logo from
 saturn/figma-icons/icon_saturn.svg) and writes
-chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts.
+chrome/browser/resources/settings/saturn_page/saturn_icons.html.ts and
+chrome/browser/resources/password_manager/saturn_icons.ts.
 Icons are outlined: each <g> carries stroke="currentColor" and fill="none",
 so <cr-icon icon="saturn:NAME"> takes the text colour.
 """
@@ -17,10 +19,11 @@ src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     here, '..', '..', 'ungoogled-chromium-windows', 'build', 'src')
 tabler = os.path.join(here, '..', 'tabler-icons')
 ICONS = [
-    'accessible', 'adjustments-horizontal', 'brightness-half',
-    'chevron-down', 'chevron-right', 'download', 'external-link', 'flask', 'gauge', 'key',
-    'language', 'power', 'puzzle', 'restore', 'search', 'shield-lock',
-    'selector', 'tools', 'users', 'x',
+    'accessible', 'adjustments-horizontal', 'arrow-left', 'brightness-half',
+    'check', 'chevron-down', 'chevron-right', 'chevron-up', 'copy',
+    'dots-vertical', 'download', 'external-link', 'eye', 'eye-off', 'flask',
+    'gauge', 'key', 'language', 'power', 'puzzle', 'restore', 'search',
+    'selector', 'settings', 'shield-check', 'shield-lock', 'sparkles', 'tools', 'users', 'x',
 ]
 
 
@@ -67,8 +70,10 @@ for (const iconset of iconsets) {
   document.head.appendChild(iconset);
 }
 ''' % '\n'.join('      ' + g for g in groups)
-dst = os.path.join(src, 'chrome', 'browser', 'resources', 'settings',
-                   'saturn_page', 'saturn_icons.html.ts')
-with open(dst, 'w', encoding='utf-8', newline='\n') as f:
-    f.write(out)
-print('wrote', dst)
+for dst in (os.path.join(src, 'chrome', 'browser', 'resources', 'settings',
+                         'saturn_page', 'saturn_icons.html.ts'),
+            os.path.join(src, 'chrome', 'browser', 'resources',
+                         'password_manager', 'saturn_icons.ts')):
+    with open(dst, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(out)
+    print('wrote', dst)
